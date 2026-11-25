@@ -15,12 +15,13 @@ import { MAP_SURFACE_EDGE } from "@/app/pages/_shared/map-search/map-surface";
 import type { SAMapMarker } from "@/app/pages/_shared/map-search/sa-map";
 import { MapZoomButtons } from "@/app/pages/_shared/map-search/map-zoom-buttons";
 import type { Map as LeafletMap } from "leaflet";
-import { ArrowNarrowRight, Circle, Download01, Feather, File07, FileDownload01, FileLock01, Folder, Map01, Map02, MarkerPin02, Pentagon, Plus, Printer, RefreshCcw01, SearchLg, Upload01, UserPlus01, XClose, Table as TableIcon } from "@untitledui/icons";
+import { ArrowNarrowRight, Download01, Feather, File07, FileDownload01, FileLock01, Folder, Map01, Map02, Plus, Printer, RefreshCcw01, SearchLg, Target04, Upload01, UserPlus01, XClose, Table as TableIcon } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Badge } from "@/components/base/badges/badges";
 import { Input } from "@/components/base/input/input";
 import { InputNumber } from "@/components/base/input/input-number";
+import { CoordinateFields } from "@/app/pages/_shared/coordinate-fields";
 import { InputFile } from "@/components/base/input/input-file";
 import { MultiSelect } from "@/components/base/select/multi-select";
 import { PageBanner } from "@/app/pages/_shared/page-banner";
@@ -31,7 +32,8 @@ import { SignUpPromptModal } from "@/app/pages/_shared/guest-action-gate";
 import { PrimaryRail } from "@/app/pages/_shared/primary-rail";
 import { sectionIcons } from "@/app/pages/_shared/nav-icons";
 import { AppHeader } from "@/app/pages/_shared/app-header";
-import { SA_NATIONAL_PARKS, WHOLE_STATE_SOURCE, isPointInAnyBoundary, isRecordInAnyBoundary, blockCentre, generalisedBlock, wholeStateBoundary, type Boundary } from "@/app/pages/_shared/map-search/geo";
+import { DRAW_TOOLS, SA_NATIONAL_PARKS, WHOLE_STATE_SOURCE, boundaryName, isPointBoundary, isPointInAnyBoundary, isRecordInAnyBoundary, blockCentre, generalisedBlock, wholeStateBoundary, type Boundary, type DrawTool } from "@/app/pages/_shared/map-search/geo";
+import { DRAW_TOOL_ICON } from "@/app/pages/_shared/map-search/draw-tool-buttons";
 import { parseShapefileUpload, type ShapefileLayer } from "@/app/pages/_shared/map-search/shapefile";
 import {
   searchEvents,
@@ -119,8 +121,8 @@ function matchesKeyword(haystack: string, keyword: string): boolean {
 // Ranked, so the eye has an order (designer, 23 Oct 2026: "bring in some hierarchy"): what is happening first (the title, 14/600 primary, with the tool's icon in the colour the shape is drawn in on the map), how to do it
 // under it (12/400 tertiary, the supporting-line layer of a result row), and the way out last and quietest (Tertiary: no fill until pointed at). Title and hint are two lines of 20px and 16px, the height of the Cancel button
 // and of the icon tile beside them (36px), so the row has one height and 8px of room all round. Corners are concentric all the way in: the bar's 16px, less the 8px between its edge and the icon tile and the button, is the 8px both have (2.13).
-function DrawStatusBar({ tool, onCancel, className }: { tool: "circle" | "polygon"; onCancel: () => void; className?: string }) {
-  const Icon = tool === "circle" ? Circle : Pentagon;
+function DrawStatusBar({ tool, onCancel, className }: { tool: DrawTool; onCancel: () => void; className?: string }) {
+  const Icon = DRAW_TOOL_ICON[tool];
   return (
     <div
       role="status"
@@ -134,8 +136,8 @@ function DrawStatusBar({ tool, onCancel, className }: { tool: "circle" | "polygo
         <Icon className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="m-0 text-sm font-semibold text-primary">{tool === "circle" ? "Drawing a circle" : "Drawing a polygon"}</p>
-        <p className="m-0 text-xs text-balance text-tertiary">{tool === "circle" ? "Click and drag on the map to set the centre and radius." : "Click to place each point, then double-click to finish."}</p>
+        <p className="m-0 text-sm font-semibold text-primary">{DRAW_TOOLS[tool].title}</p>
+        <p className="m-0 text-xs text-balance text-tertiary">{DRAW_TOOLS[tool].hint}</p>
       </div>
       <Button color="tertiary" size="sm" iconLeading={XClose} className="shrink-0" onPress={onCancel}>
         Cancel
@@ -263,7 +265,7 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
   // below, so changing the radius or the selection recomputes just those, never touching a
   // manually drawn shape or entered point.
   const [manualBoundaries, setManualBoundaries] = useState<Boundary[]>(() => restored?.manualBoundaries ?? (urlQuery ? [wholeStateBoundary()] : []));
-  const [activeDrawTool, setActiveDrawTool] = useState<"circle" | "polygon" | null>(null);
+  const [activeDrawTool, setActiveDrawTool] = useState<DrawTool | null>(null);
   const [keyword, setKeyword] = useState(restored?.keyword ?? urlQuery ?? "");
   const [entityTab, setEntityTab] = useState<EntityTab>("projects");
   // Species mode vs. the Projects view. Explore always opens on Species (species first, per the designer): it does not inherit the tab from the saved search.
@@ -305,10 +307,6 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
   const [lat, setLat] = useState<number | null>(null);
   const [lon, setLon] = useState<number | null>(null);
   const [coordRadius, setCoordRadius] = useState(25);
-  // Bumped after every "Add point" - forces the (uncontrolled) Latitude/Longitude fields to remount
-  // and clear, so the next point can be entered without the previous one lingering. The radius
-  // field is left alone so it carries over for the next point.
-  const [coordResetKey, setCoordResetKey] = useState(0);
 
   const [selectedParkIds, setSelectedParkIds] = useState<Selection>(() => restored?.selectedParkIds ?? new Set());
   const [parkRadius, setParkRadius] = useState(restored?.parkRadius ?? 15);
@@ -340,30 +338,26 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [addingMethod]);
-  // The areas are layers: each can be hidden, renamed and resized on its own. Names are given when
-  // an area is added ("Circle 1"), so removing one never renumbers the others.
+  // The areas are layers, each named when it is added (`boundaryName`: what it is and where), so removing one never renames the others.
   const [layerNames, setLayerNames] = useState<Record<string, string>>(() => restored?.layerNames ?? {});
   const [hoveredLayerId, setHoveredLayerId] = useState<string | null>(null);
   const [fitRequest, setFitRequest] = useState<{ key: number; boundaries: Boundary[] } | undefined>();
+  // Kept for the saved search (its store still carries the old numbering of areas named "Circle 1"); nothing numbers an area now.
   const layerCounters = useRef<Record<string, number>>(restored ? { ...restored.layerCounters } : {});
-  const nextLayerName = (prefix: string) => {
-    layerCounters.current[prefix] = (layerCounters.current[prefix] ?? 0) + 1;
-    return `${prefix} ${layerCounters.current[prefix]}`;
-  };
 
   const addManualBoundary = (boundary: Boundary, name?: string) => {
-    setLayerNames((prev) => ({ ...prev, [boundary.id]: name ?? nextLayerName(boundary.kind === "circle" ? "Circle" : "Polygon") }));
+    // An area is named for what it is (where a point is, how big a circle is and where, how many points a polygon has), not a number: the chip is what tells a person what they have selected (designer, 17 Nov 2026: "Provide context as what is selected").
+    setLayerNames((prev) => ({ ...prev, [boundary.id]: name ?? boundaryName(boundary) }));
     setManualBoundaries((prev) => [...prev, boundary]);
     setAddingMethod((current) => (current === "draw" ? null : current));
   };
 
   const applyCoordinates = () => {
     if (lat == null || lon == null) return;
-    addManualBoundary({ id: `coord-${Date.now()}`, kind: "circle", center: [lat, lon], radiusKm: coordRadius }, nextLayerName("Point"));
+    addManualBoundary({ id: `coord-${Date.now()}`, kind: "circle", center: [lat, lon], radiusKm: coordRadius });
     setAddingMethod(null);
     setLat(null);
     setLon(null);
-    setCoordResetKey((k) => k + 1);
   };
 
   const parkBoundaries = useMemo<Boundary[]>(() => {
@@ -470,8 +464,8 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
       const isRegion = b.source === WHOLE_STATE_SOURCE;
       out.push({
         id: b.id,
-        name: layerNames[b.id] ?? (isRegion ? "All of South Australia" : b.kind === "circle" ? "Circle" : "Polygon"),
-        kind: b.id.startsWith("coord-") ? "point" : b.kind === "circle" ? "circle" : "polygon",
+        name: layerNames[b.id] ?? (isRegion ? "All of South Australia" : boundaryName(b)),
+        kind: isPointBoundary(b) ? "point" : b.kind === "circle" ? "circle" : "polygon",
         boundaries: [b],
       });
     }
@@ -742,18 +736,17 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
   );
 
   // The three add-area forms are one pattern: the choice and the radius in one row (the choice grows, the radius is a fixed 7rem), small fields (36px, 14px, the size of the search field below and of the toolbar's
-  // controls, not the medium form size that made an open form outweigh the card around it), a label above each so the row lines up. The panel's title (14/600) is the form's one heading.
+  // controls, not the medium form size that made an open form outweigh the card around it), a label above each so the row lines up. The coordinates form is the one exception: its radio and fields (`CoordinateFields`) come first, then the radius beside Add point. The panel's title (14/600) is the form's one heading.
   const radiusClass = "w-28 shrink-0";
   const coordinatesBody = (
     <>
-      <div className="grid grid-cols-[1fr_1fr_7rem] items-start gap-3">
-        <InputNumber key={`lat-${coordResetKey}`} size="sm" label="Latitude" placeholder="-34.93" step={0.01} minValue={-38} maxValue={-25} onChange={setLat} />
-        <InputNumber key={`lon-${coordResetKey}`} size="sm" label="Longitude" placeholder="138.60" step={0.01} minValue={129} maxValue={141} onChange={setLon} />
-        <InputNumber size="sm" label="Radius (km)" defaultValue={25} minValue={5} maxValue={300} step={5} onChange={setCoordRadius} />
+      <CoordinateFields size="sm" lat={lat} lon={lon} onChange={(la, lo) => { setLat(la); setLon(lo); }} />
+      <div className="flex items-end gap-3">
+        <InputNumber size="sm" label="Radius (km)" defaultValue={25} minValue={5} maxValue={300} step={5} onChange={setCoordRadius} className={radiusClass} />
+        <Button color="secondary" size="sm" iconLeading={Plus} isDisabled={lat == null || lon == null} onPress={applyCoordinates}>
+          Add point
+        </Button>
       </div>
-      <Button color="secondary" size="sm" iconLeading={Plus} isDisabled={lat == null || lon == null} onPress={applyCoordinates}>
-        Add point
-      </Button>
     </>
   );
 
@@ -1037,7 +1030,7 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
 
   // ── Adding an area: one menu, then a short flow for that method only ──
   const startAdding = (key: string) => {
-    if (key === "circle" || key === "polygon") {
+    if (key === "circle" || key === "polygon" || key === "point") {
       // A shape is drawn on the map, so drawing while the table is full screen brings the map back first.
       setTableFullscreen(false);
       setAddingMethod("draw");
@@ -1059,10 +1052,12 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
       </Button>
       <Dropdown.Popover placement="bottom right" className="w-56">
         <Dropdown.Menu aria-label="Add a search area" onAction={(key) => startAdding(String(key))}>
-          <Dropdown.Item id="circle" label="Draw a circle" icon={Circle} />
-          <Dropdown.Item id="polygon" label="Draw a polygon" icon={Pentagon} />
+          <Dropdown.Item id="circle" label={DRAW_TOOLS.circle.menu} icon={DRAW_TOOL_ICON.circle} />
+          <Dropdown.Item id="polygon" label={DRAW_TOOLS.polygon.menu} icon={DRAW_TOOL_ICON.polygon} />
+          <Dropdown.Item id="point" label={DRAW_TOOLS.point.menu} icon={DRAW_TOOL_ICON.point} />
           <Dropdown.Separator />
-          <Dropdown.Item id="coordinates" label="Enter coordinates" icon={MarkerPin02} />
+          {/* Target04 is the coordinates icon everywhere else (the Coordinates tab of the extent picker and the DLA map); MarkerPin02 is a point, and Mark a point now takes it. */}
+          <Dropdown.Item id="coordinates" label="Enter coordinates" icon={Target04} />
           <Dropdown.Item id="location" label="Choose national parks" icon={Map02} />
           <Dropdown.Item id="shapefile" label="Upload a shapefile" icon={Upload01} />
         </Dropdown.Menu>

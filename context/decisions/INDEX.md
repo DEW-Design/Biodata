@@ -712,3 +712,17 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-11-16] Add project officer sat on the officers' line - `2026-11-16-08-add-project-officer-sat-on-the-officers-line.md`
 - [2026-11-17] Mohan merge parked: trial branch kept, sai-wips takes our own work only; 13 help-text fields open - `2026-11-17-01-mohan-merge-parked-trial-branch-kept-sai-wips.md`
 - [2026-11-17] Merge of mohan-wips (8f51824) into sai-wips: conflicts resolved, help icon on 99 fields - `2026-11-17-02-merge-of-mohan-wips-8f51824-into-sai-wips.md`
+- [2026-11-17] Names are optional, an occurrence defaults to its species, help icon on every field - `2026-11-17-03-names-are-optional-an-occurrence-defaults-to-its.md`
+- [2026-11-17] Mark a point: a third drawing tool on every map you draw on - `2026-11-17-04-mark-a-point-a-third-drawing-tool-on.md`
+- [2026-11-18] Event allowed children from the business sheet, and the parent shown when adding - `2026-11-18-01-event-allowed-children-from-the-business-sheet-and.md`
+- [2026-11-18] Transect starts with sample site dimensions and no IBRA, dimensions field fixed, a Save shows what it changed - `2026-11-18-02-transect-starts-with-sample-site-dimensions-and-no.md`
+- [2026-11-18] Adding an occurrence folds the cards the parent event answers (lab) - `2026-11-18-03-adding-an-occurrence-folds-the-cards-the-parent.md`
+- [2026-11-19] Adding an occurrence on the project page has an option 2 inherited - `2026-11-19-01-adding-an-occurrence-on-the-project-page-has.md`
+- [2026-11-19] Voucher prefix is free text and Population occurrences have a Voucher section - `2026-11-19-02-voucher-prefix-is-free-text-and-population-occurrences.md`
+- [2026-11-19] An event's type can be changed after it is saved, and its type is shown as a fact in the header - `2026-11-19-03-an-event-s-type-can-be-changed-after.md`
+- [2026-11-19] Project Overview rethought in a lab: people made lighter, officers marked current or not active - `2026-11-19-04-project-overview-rethought-in-a-lab-people-made.md`
+- [2026-11-19] Project Overview redesigned as a reflection of Add Project, three whole-page options in a lab - `2026-11-19-05-project-overview-redesigned-as-a-reflection-of-add.md`
+- [2026-11-19] Data owners and project officers at scale: four ways in a lab, accordion kept - `2026-11-19-06-data-owners-and-project-officers-at-scale-four.md`
+- [2026-11-19] Overview on the project page: the Folded identification block, data owners as a line each - `2026-11-19-07-overview-on-the-project-page-the-folded-identification.md`
+- [2026-11-19] Overview on the project page replaced by the Folded design, whole sections pressable, owner rows carry... - `2026-11-19-08-overview-on-the-project-page-replaced-by-the.md`
+- [2026-11-19] Easting and northing beside latitude and longitude wherever coordinates are entered - `2026-11-19-09-easting-and-northing-beside-latitude-and-longitude-wherever.md`

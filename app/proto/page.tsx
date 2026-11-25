@@ -69,6 +69,10 @@ const PROTO_LABS: ProtoEntry[] = [
     description: "What a Project Manager controls: access set on each person in Add Project's Project contacts, and a Project access tab on the project page to change it later.",
   },
   {
+    route: "occurrence-add",
+    description: "Adding an occurrence under an event: Occurrence details open, the rest folded; Temporal details, Observers and Location are inherited from the parent event (read from it, not stored), marked as inherited, and can be overridden. Methodology, parent and type emulated.",
+  },
+  {
     route: "project-detail",
     description: "project-detail's Overview tab and records tree, before both were folded into the real page.",
   },
@@ -91,6 +95,14 @@ const PROTO_LABS: ProtoEntry[] = [
   {
     route: "site-map",
     description: "A Pages map for the Prototype tools bar: every screen laid out to jump to, as columns by area, a tree, or a search-first list. Shows which screens the viewed role can open.",
+  },
+  {
+    route: "project-owners",
+    description: "Data owners and their project officers for a project with several owners and many officers: accordions of owners that open to a line per officer or to names with a card, a table of who to contact with the officers in a dialog, or one directory with search and filter. Officers are marked Current or Not active.",
+  },
+  {
+    route: "project-overview",
+    description: "The whole project Overview rethought as a reflection of Add Project, on the project the flow itself creates from its sample answers: the page as it is, a one-column briefing in the flow's three chapters, a map-led layout, and folded chapters that say their answer while closed. Officers are marked Current or Not active.",
   },
   {
     route: "project-people",
