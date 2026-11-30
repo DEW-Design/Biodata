@@ -879,7 +879,8 @@ function occurrence(o: Omit<OccurrenceFields, "code" | "name" | "description" | 
     code: o.code,
     kind: "occurrence",
     type: o.type,
-    name: o.common,
+    // Named by its species, the scientific name (the business, 1 Dec 2026); the common name is only how the sample is written down.
+    name: sp?.scientific ?? o.common,
     scientificName: sp?.scientific,
     parentId: o.parentId,
     date: o.date,
@@ -891,7 +892,7 @@ function occurrence(o: Omit<OccurrenceFields, "code" | "name" | "description" | 
     sections: occurrenceSections({
       ...o,
       rego: o.rego ?? sampleRego(o.taxonomicType !== "Flora", o.code),
-      name: o.common,
+      name: sp?.scientific ?? o.common,
       description: o.description ?? NP,
       startDate: o.date,
       startTime: SAMPLE_START_TIMES[o.id],
