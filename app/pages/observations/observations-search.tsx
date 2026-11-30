@@ -208,17 +208,13 @@ function SectionPlaceholder({ node }: { node: NavNode }) {
 }
 
 /** Explore, at /pages/observations: a floating card over the map that lists the search areas as layers,
- *  with no Search step - results appear in the same card and follow the areas live. (Its second layout, a
- *  search and then a results page, was retired on 23 Oct 2026.) */
-/** Which layout of Explore to show: the map alone (option 1, /pages/observations), or "Table toggle" (option 2,
- *  /pages/observations/option-2), where a floating "Map only" / "Map and table" switch stacks the map over the Species
- *  Detail Report's table of what the search found. */
-export type ExploreVariant = "map" | "table-toggle";
-
-export function ObservationsExplore({ variant = "map" }: { variant?: ExploreVariant }) {
+ *  with no Search step - results appear in the same card and follow the areas live. A switch in the card shows
+ *  the map alone or the map over the Species Detail Report's table. (Its earlier layout, a search and then a
+ *  results page, was retired on 23 Oct 2026; the map-alone layout, on 1 Dec 2026.) */
+export function ObservationsExplore() {
   return (
     <Suspense fallback={null}>
-      <HydratedObservationsSearch variant={variant} />
+      <HydratedObservationsSearch />
     </Suspense>
   );
 }
@@ -226,18 +222,17 @@ export function ObservationsExplore({ variant = "map" }: { variant?: ExploreVari
 /** Waits for the saved search (explore-search-store.ts) to load, so the page opens on it rather
  *  than opening empty and then jumping. Nothing is prerendered here anyway: the page reads the URL,
  *  so it only renders in the browser. */
-function HydratedObservationsSearch({ variant }: { variant: ExploreVariant }) {
+function HydratedObservationsSearch() {
   const hydrated = useExploreSearchHydrated();
   if (!hydrated) return null;
-  return <ObservationsSearch variant={variant} />;
+  return <ObservationsSearch />;
 }
 
-function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
+function ObservationsSearch() {
   const router = useRouter();
-  // Option 2, "Table toggle": the results on the map alone, or on the map with the Species Detail Report's table under it. The search card is the filter in both, so a search
-  // made in one is the search in the other. Option 1 (the map alone) has no switch and is not changed by it (4.4).
-  const hasTableToggle = variant === "table-toggle";
-  // "Map only" is option 1's screen; "Map and table" stacks the map over the Species Detail Report's table, split by a handle (components/custom/split-handle, the project
+  // The results are shown on the map alone, or on the map with the Species Detail Report's table under it ("Table toggle", chosen 1 Dec 2026 over the map alone). The search card is the filter in both, so a search
+  // made in one is the search in the other.
+  // "Map only" is the map and its search card; "Map and table" stacks the map over the Species Detail Report's table, split by a handle (components/custom/split-handle, the project
   // page's), with the table able to go full screen, as the project page's details panel does.
   const [resultsView, setResultsView] = useState<"map-only" | "map-and-table">("map-only");
   const MAP_PCT = 50;
@@ -847,12 +842,11 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
   // The table's rows (below, with the split): read here too, so a species picked in the table can be kept on the map while a search still lists it.
   const publishedProjects = useMemo(() => searchEvents.filter((e) => e.type === "Project" && (e.status === "Active" || e.status === "Completed")), []);
   const tableRows = useMemo<SpeciesRow[]>(() => {
-    if (!hasTableToggle) return [];
     const searching = boundaries.length > 0;
     const projectsInView = searching ? filteredProjects : publishedProjects;
     const rows = projectsInView.flatMap((p) => speciesRowsFor(reportBundleFor(p, role)));
     return searching ? rows.filter((r) => isRecordInAnyBoundary(r.lat, r.lon, r.blockKm ?? null, boundaries)) : rows;
-  }, [hasTableToggle, boundaries, filteredProjects, publishedProjects, role]);
+  }, [boundaries, filteredProjects, publishedProjects, role]);
   // One dot per record in what the panel is showing, so a row in the table and a point on the map
   // are the same record: clicking a dot opens that record, like clicking its row.
   // One dot per plotted record, coloured flora or fauna (a Plant is flora, every other species group
@@ -884,11 +878,11 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
       const q = keyword.trim().toLowerCase();
       const pickedRow = selectedRecord?.kind === "occurrence" ? tableRows.find((r) => r.id.endsWith(`:occurrence:${selectedRecord.occurrence.id}`)) : undefined;
       const stillListed = !q || (pickedRow ? speciesSearchText(pickedRow).some((v) => v?.toLowerCase().includes(q)) : false);
-      const picked = hasTableToggle && resultsView === "map-and-table" && selectedRecord?.kind === "occurrence" && stillListed ? selectedRecord.occurrence : null;
+      const picked = resultsView === "map-and-table" && selectedRecord?.kind === "occurrence" && stillListed ? selectedRecord.occurrence : null;
       return (picked && !found.some((o) => o.id === picked.id) ? [...found, picked] : found).map(recordPt);
     }
     return filteredProjects.map((e) => pt(`event:${e.id}`, e.lat, e.lon, e.name));
-  }, [viewMode, filteredProjects, filteredOccurrences, role, hasTableToggle, resultsView, selectedRecord, keyword, tableRows]);
+  }, [viewMode, filteredProjects, filteredOccurrences, role, resultsView, selectedRecord, keyword, tableRows]);
 
   // The key to the dots: flora and fauna, whichever are in view, then "Other". A restricted record's block has no entry of its own (the designer, 20 Nov 2026): it is the same colour as
   // its flora or fauna. Empty for projects and events.
@@ -1159,7 +1153,7 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
   // was a pill in the map's bottom-left corner). It is where the search is, in the same place in both views (the card stays), and the map's corners are left to the zoom buttons and the key.
   // The design system's segmented tabs (`button-border`) with the icon alone: the card is 440px wide and the field needs about 225px for its icon and placeholder, so two words do not fit; each
   // carries its name as its accessible name and its tooltip. Map01 for the map (Map02 is "Choose national parks" in Add area, 2.4) and a table for the table.
-  const viewSwitch = hasTableToggle ? (
+  const viewSwitch = (
     <Tabs
       selectedKey={resultsView}
       onSelectionChange={(key) => {
@@ -1174,7 +1168,7 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
         <Tab id="map-and-table" label="Map and table" icon={TableIcon} iconOnly />
       </TabList>
     </Tabs>
-  ) : null;
+  );
   const growSearchField = (
     <div className="flex items-start gap-2">
     <Input
@@ -1265,7 +1259,7 @@ function ObservationsSearch({ variant }: { variant: ExploreVariant }) {
   );
 
   // ── 1. Grows in place ──
-  const split = hasTableToggle && resultsView === "map-and-table";
+  const split = resultsView === "map-and-table";
   const mapStage = (
     <>
       {floatMap([448, 48], [48, 48])}
