@@ -16,16 +16,19 @@ import {
 } from "@/app/pages/_shared/zustand-persist";
 import type { MetaSection, SurveyRecord } from "./survey-data";
 import { rowHasValue, trapLabels } from "./field-schema";
-import { FACTOR_TITLES } from "./landscape";
+import { LANDSCAPE_SCORE_LABEL } from "./landscape";
 
 interface VisibilityState {
   /** recordId -> hidden field keys (`${sectionId}:${label}`). */
   hidden: Record<string, string[]>;
+  /** recordId -> the concepts a kind of record starts without (`startsWithout`) that this record was deliberately given. */
+  shown: Record<string, string[]>;
 }
 
 const useVisibilityStore = create<VisibilityState>()(
-  persist(() => ({ hidden: {} }), {
+  persist(() => ({ hidden: {}, shown: {} }), {
     name: "biodata-project-field-visibility",
+    version: 0,
     storage: createJSONStorage(browserStorage),
     skipHydration: true,
   }),
@@ -43,6 +46,21 @@ export const ALWAYS_SHOWN = /^(?!Legacy\b).*(^|\s)ID$/;
 /** Fields a record needs (its name, start date, species): always shown and edited, never hidden. */
 export const REQUIRED_FIELD = /( name|^Start date|^NSX code & species)$/;
 
+/**
+ * What a kind of record starts out with (designer, 18 Nov 2026). A Transect's location is its sample site dimensions, not the
+ * IBRA region and subregion, so it opens with the dimensions on the form (an empty concept is otherwise left out until it is
+ * added) and the IBRA concepts off. It holds for every Transect, the ones already saved too; a person's own choice, ticking
+ * the IBRA concepts or unticking the dimensions, stays.
+ */
+const KIND_DEFAULTS: Record<string, { startsWithout: string[]; startsWith: string[] }> = {
+  Transect: {
+    startsWithout: ["location:IBRA region", "location:IBRA subregion"],
+    startsWith: ["location:Sample site dimensions"],
+  },
+};
+const defaultsFor = (record: Pick<SurveyRecord, "kind" | "type"> | undefined) =>
+  record?.kind === "event" ? KIND_DEFAULTS[record.type] : undefined;
+
 export interface FieldEntry {
   key: string;
   label: string;
@@ -54,25 +72,24 @@ export function sectionFieldEntries(section: MetaSection): FieldEntry[] {
   const labels = section.trapEffort
     ? trapLabels(section.trapEffort)
     : [
-        ...(section.landscape
-          ? section.landscape.factors.map((f) => FACTOR_TITLES[f].short)
-          : []),
+        ...(section.landscape ? [LANDSCAPE_SCORE_LABEL] : []),
         ...(section.overstorey
           ? ["Canopy type", "Projected foliage cover", "Readings"]
           : []),
-        ...(section.rows ?? []).flatMap((r) =>
-          r.type === "measurements"
-            ? (section.measurements ?? []).map((m) => m.type)
-            : [r.label],
-        ),
+        // The measurements are one concept, "Measurements", shown or hidden whole (designer, 9 Nov 2026).
+        ...(section.rows ?? []).map((r) => r.label),
         ...(!section.rows
           ? (section.measurements ?? []).map((m) => m.type)
           : []),
       ];
+  // A concept the record may have but never needs ("Start date" on a Site) is not locked on, whatever its label.
+  const optional = new Set((section.rows ?? []).filter((r) => r.optional).map((r) => r.label));
+  // A concept the record cannot be saved without ("Location comment" on an Opportune) stays on the form and cannot be hidden.
+  const required = new Set((section.rows ?? []).filter((r) => r.required).map((r) => r.label));
   return labels.map((label) => ({
     key: `${section.id}:${label}`,
     label,
-    locked: ALWAYS_SHOWN.test(label) || REQUIRED_FIELD.test(label),
+    locked: required.has(label) || (!optional.has(label) && (ALWAYS_SHOWN.test(label) || REQUIRED_FIELD.test(label))),
   }));
 }
 
@@ -82,27 +99,13 @@ export function sectionFieldEntries(section: MetaSection): FieldEntry[] {
  */
 export function emptyFieldKeys(record: SurveyRecord): Set<string> {
   const out = new Set<string>();
+  const startsWith = new Set(defaultsFor(record)?.startsWith);
   for (const s of record.sections) {
     for (const r of s.rows ?? []) {
       if (r.type === "measurements" || r.label === "Custom properties")
         continue;
+      if (startsWith.has(`${s.id}:${r.label}`)) continue;
       if (!rowHasValue(r, s.rows)) out.add(`${s.id}:${r.label}`);
-    }
-    if (s.landscape) {
-      const entered = Object.values(s.landscape.inputs).some(
-        (v) => v != null && String(v).trim() !== "",
-      );
-      for (const f of s.landscape.factors) {
-        const input = {
-          cover: s.landscape.inputs.cover,
-          block: s.landscape.inputs.perimeter,
-          protected: s.landscape.inputs.protectedPct,
-          wetland: s.landscape.inputs.riparian ?? s.landscape.inputs.swamp,
-          remaining: entered ? "x" : undefined,
-        }[f];
-        if (input == null || String(input).trim() === "")
-          out.add(`${s.id}:${FACTOR_TITLES[f].short}`);
-      }
     }
     if (s.overstorey) {
       if (
@@ -130,6 +133,7 @@ export function sectionShownInEdit(
   if (hidden.has(sectionKey(section.id))) return false;
   if (
     section.withMap ||
+    section.siteScores ||
     section.trapEffort ||
     section.id === "custom" ||
     (section.measurements && !section.rows)
@@ -147,17 +151,36 @@ export function recordFieldEntries(record: SurveyRecord) {
   }));
 }
 
-export function useHiddenFields(recordId: string | undefined): Set<string> {
+/** The record's hidden concepts: what it was saved with, and what its kind starts without unless this record was given it. */
+export function useHiddenFields(recordId: string | undefined, record?: Pick<SurveyRecord, "kind" | "type">): Set<string> {
   useRehydrate(useVisibilityStore);
   const list = useVisibilityStore((s) =>
     recordId ? s.hidden[recordId] : undefined,
   );
-  return new Set(list ?? []);
+  const given = useVisibilityStore((s) =>
+    recordId ? s.shown?.[recordId] : undefined,
+  );
+  const out = new Set(list ?? []);
+  for (const k of defaultsFor(record)?.startsWithout ?? []) if (!given?.includes(k)) out.add(k);
+  return out;
 }
 
-export function setHiddenFields(recordId: string, keys: Iterable<string>) {
+/**
+ * Saves a record's hidden concepts. `decided` is what the person chose on the form before the empty ones were dropped from `keys`
+ * (an empty concept is left out anyway), so a concept its kind starts without that they ticked is remembered as given.
+ */
+export function setHiddenFields(
+  recordId: string,
+  keys: Iterable<string>,
+  record?: Pick<SurveyRecord, "kind" | "type">,
+  decided?: Set<string>,
+) {
+  const kept = [...keys];
+  const choice = decided ?? new Set(kept);
+  const given = (defaultsFor(record)?.startsWithout ?? []).filter((k) => !choice.has(k));
   useVisibilityStore.setState((s) => ({
-    hidden: { ...s.hidden, [recordId]: [...keys] },
+    hidden: { ...s.hidden, [recordId]: kept },
+    shown: { ...s.shown, [recordId]: given },
   }));
 }
 
@@ -171,7 +194,7 @@ export function sectionHasContent(
   section: MetaSection,
   noted: (key: string) => boolean = () => false,
 ): boolean {
-  if (section.withMap) return true;
+  if (section.withMap || section.siteScores) return true;
   if (section.trapEffort) return section.trapEffort.length > 0;
   if ((section.measurements ?? []).length > 0) return true;
   if (

@@ -9,8 +9,8 @@
 // - a flag: the value is questionable, with the reason, who raised it and when (one open flag at a
 //   time; resolving it removes it);
 // - one comment: the field's note, added once and then edited (never a growing thread);
-// - files: artefacts and attachments. Artefacts and attachments belong to a property, not to the
-//   record as a whole, so this store is also the source of the "Artefacts and attachments" tab.
+// - files: attachments. Attachments belong to a property, not to the
+//   record as a whole, so this store is also the source of the "Attachments" tab.
 //
 // Seeded with example notes written for this prototype (the placeholder cast), and with the four
 // existing artefacts re-attached to the property each one documents. The files are metadata only:
@@ -25,7 +25,7 @@ import {
 } from "@/app/pages/_shared/zustand-persist";
 import { trapLabels } from "./field-schema";
 import type { SurveyRecord } from "./survey-data";
-import { FACTOR_TITLES } from "./landscape";
+import { LANDSCAPE_SCORE_LABEL } from "./landscape";
 import { isBiodataAdmin, type UserRole } from "@/lib/user-role";
 import { useFeatureAccess } from "@/lib/use-feature-access";
 import type { DataLicence } from "@/app/pages/_shared/dataset-upload/dataset-data";
@@ -594,6 +594,16 @@ export const fieldNotesActions = {
   setFieldNotes(recordId: string, key: string, next: FieldNotes) {
     update(recordId, key, () => next);
   },
+  /** Moves a record's notes to new field keys (`section:label`) when the fields they are on are renamed or move card, as when an event changes type: nothing is left on a key the record no longer has. */
+  rekeyRecordNotes(recordId: string, keys: Record<string, string>) {
+    useNotesStore.setState((s) => {
+      const fields = s.notes[recordId];
+      if (!fields) return s;
+      const next: Record<string, FieldNotes> = {};
+      for (const [key, n] of Object.entries(fields)) next[keys[key] ?? key] = n;
+      return { notes: { ...s.notes, [recordId]: next } };
+    });
+  },
   /** Replaces every note on a record at once: how an edit session's notes are saved. */
   setRecordNotes(recordId: string, fields: Record<string, FieldNotes>) {
     useNotesStore.setState((s) => ({
@@ -630,6 +640,9 @@ export function hasNotes(n: FieldNotes | undefined): n is FieldNotes {
   );
 }
 
+/** The key of an attachment that sits on the project as a whole, not on a field of a record: its record is the project (the designer, 20 Nov 2026: "an attachment can be sitting just on a project level too"). */
+export const PROJECT_FIELD_KEY = "project:Project";
+
 /**
  * The field keys a record has right now (`section:label`). Notes are only ever shown or counted for
  * these: a note left on a field the record no longer has must never show a marker.
@@ -640,10 +653,9 @@ export function recordFieldKeys(record: SurveyRecord): Set<string> {
     (s.rows ?? [])
       .filter((r) => r.type !== "measurements")
       .forEach((r) => keys.add(`${s.id}:${r.label}`));
-    if (s.landscape)
-      s.landscape.factors.forEach((f) =>
-        keys.add(`${s.id}:${FACTOR_TITLES[f].short}`),
-      );
+    if (s.landscape) keys.add(`${s.id}:${LANDSCAPE_SCORE_LABEL}`);
+    if (s.siteScores)
+      ["Vegetation condition score", "Conservation significance score"].forEach((l) => keys.add(`${s.id}:${l}`));
     if (s.overstorey)
       ["Canopy type", "Projected foliage cover", "Readings"].forEach((l) =>
         keys.add(`${s.id}:${l}`),

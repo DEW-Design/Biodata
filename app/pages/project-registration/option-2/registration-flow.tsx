@@ -26,24 +26,30 @@
 // is no Version tool; its rules stay in sections.ts for the project page's edit form. See sections.ts's `FormVersion`.
 //
 // The Pre-fill sample content switch on the Prototype tools bar fills every section with sample-content.ts, for showing the
-// form to stakeholders, and switching it off puts back what was there.
+// form to stakeholders, and switching it off puts back what was there. In option 2 it also fills the Datasets step: a workbook and a
+// PDF are added to the queue and the acknowledgement is answered (dataset-sample.ts), and switching off takes those files out again.
 //
 // Same form state, validation rules, restriction editors and success screen as the first layout.
 // No backend: "Create project" keeps the project in this browser's localStorage (created-projects-store.ts),
-// and Save draft says it persists nothing.
+// and the answers are kept as a draft in localStorage as they are given (form-draft-store.ts), so a refresh brings the form back as it was; creating or discarding the project clears it.
 
 import { useState } from "react";
+import { useFormDraft } from "@/app/pages/_shared/form-draft-store";
+import { deserializeForm, deserializeSet, serializeForm, serializeSet } from "../form-storage";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, LogIn01, Trash01, UserPlus01 } from "@untitledui/icons";
-import { Button } from "@/components/base/buttons/button";
+import { ArrowLeft, Trash01 } from "@untitledui/icons";
 import { DestructiveModal } from "@/components/application/modals/modal";
 import { toast } from "@/components/application/toast/toast";
 import { useRoleHref } from "@/lib/use-role-href";
 import { useUserRole } from "@/lib/use-user-role";
+import { Badge } from "@/components/base/badges/badges";
 import { FormPage } from "@/app/pages/_shared/form-page";
+import { RestrictedState } from "@/app/pages/_shared/restricted-state";
 import { createdProjectHref, saveCreatedProject, type CreatedProject } from "@/app/pages/_shared/created-projects-store";
 import { useSampleContent } from "@/app/_prototype-tools/sample-content";
+import { sampleAcknowledgement } from "@/app/pages/_shared/dataset-upload/dataset-sample";
 import { sampleProjectForm } from "../sample-content";
+import { DuplicatePreviousProject } from "../duplicate-project";
 import { SuccessScreen } from "../success-screen";
 import { initialDataCollection, initialProjectDetails, initialRestrictions } from "../types";
 import { SectionFields } from "./form-sections";
@@ -52,30 +58,18 @@ import { DATASET_FLOW_STEP_TITLES, datasetFlowStep, withDatasetSection } from ".
 import { RegistrationProgress } from "./registration-progress";
 import { RegistrationShell } from "./registration-shell";
 import { ReviewSection } from "./review-section";
+
+/** "Duplicate previous project" is hidden from the Add Project flow for now (designer, 30 Nov 2026). The component stays; set this to true to bring it back. */
+const SHOW_DUPLICATE_PREVIOUS = false;
 import { isFormValid, isSectionValid, missingFields, sectionMeta, STEP_TITLES, toSavedForm, visibleSections, type FormState, type FormVersion, type SectionId } from "./sections";
 
 const BASE_PATH = "/pages/project-registration";
 const version: FormVersion = 2;
 
+// A signed-out visitor: the one restricted state every gated page shows (`RestrictedState`: the line, Log in, Sign up, Go to Home). It was a
+// hand-built copy until 11 Nov 2026.
 function GuestPrompt() {
-  const roleHref = useRoleHref();
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 p-12 text-center">
-      <h1 className="text-lg font-semibold text-primary">Sign up to add a project</h1>
-      <p className="max-w-sm text-sm text-balance text-tertiary">Create a free BioData SA account to start contributing projects to South Australia&apos;s biodiversity record.</p>
-      <div className="flex gap-3">
-        <Button color="secondary" iconLeading={LogIn01} href="/pages/auth/login">
-          Log in
-        </Button>
-        <Button color="primary" iconLeading={UserPlus01} href="/pages/auth/signup">
-          Sign up
-        </Button>
-      </div>
-      <Button color="link-gray" size="sm" href={roleHref("/pages/project-list")}>
-        Back to projects
-      </Button>
-    </div>
-  );
+  return <RestrictedState title="Sign up to add a project" description="Create a free BioData SA account to start contributing projects to South Australia's biodiversity record." />;
 }
 
 /** `datasetStep` (opt-in, option 2: a Datasets step after Method and details) and the route it lives at (`basePath`) are the only differences between the two flows; without them this is option 1, unchanged. */
@@ -84,13 +78,24 @@ export function RegistrationFlow({ datasetStep, basePath = BASE_PATH }: { datase
   const searchParams = useSearchParams();
   const roleHref = useRoleHref();
 
-  const [state, setState] = useState<FormState>(() => ({ details: initialProjectDetails(), collection: initialDataCollection(), restrictions: initialRestrictions() }));
+  // The answers and the sections gone through are a draft that survives a refresh. Option 2's own route (`datasetStep`) keeps its own draft, apart from option 1's.
+  const draftKey = datasetStep ? "add-project-with-dataset" : "add-project";
+  const draft = useFormDraft<FormState>({
+    key: draftKey,
+    initial: () => ({ details: initialProjectDetails(), collection: initialDataCollection(), restrictions: initialRestrictions() }),
+    encode: serializeForm,
+    decode: deserializeForm,
+  });
+  const visitedDraft = useFormDraft<Set<SectionId>>({ key: `${draftKey}-visited`, initial: () => new Set(), encode: serializeSet, decode: deserializeSet });
+  const { value: state, set: setState } = draft;
+  const { value: visited, set: setVisited } = visitedDraft;
   const [dirty, setDirty] = useState(false);
-  const [visited, setVisited] = useState<Set<SectionId>>(new Set());
   const [attempted, setAttempted] = useState<Set<SectionId>>(new Set());
   // The project once it is created: kept in localStorage, and where "Go to Project" leads.
   const [created, setCreated] = useState<CreatedProject | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // Bumped when the form is started from a previous project, so fields that keep their own state show the copied answers.
+  const [copyKey, setCopyKey] = useState(0);
 
   const sections = datasetStep ? withDatasetSection(visibleSections(state.restrictions)) : visibleSections(state.restrictions);
   const requested = searchParams.get("section") as SectionId | null;
@@ -106,7 +111,6 @@ export function RegistrationFlow({ datasetStep, basePath = BASE_PATH }: { datase
         ? sections.filter((sec) => sec !== "review" && !validOf(sec)).map((sec) => sectionMeta(sec, version).title)
         : missingFields(id, state, version);
   const stepNumber = datasetStep ? datasetFlowStep(current) : meta.step;
-  const stepCount = datasetStep ? DATASET_FLOW_STEP_TITLES.length : 3;
   const stepTitle = stepNumber ? (datasetStep ? DATASET_FLOW_STEP_TITLES[stepNumber - 1] : STEP_TITLES[stepNumber as 1 | 2 | 3]) : undefined;
 
   const update = (next: FormState) => {
@@ -148,25 +152,30 @@ export function RegistrationFlow({ datasetStep, basePath = BASE_PATH }: { datase
     }
     const project = saveCreatedProject(toSavedForm(state, version), role);
     datasetStep?.create(project); // the dataset goes onto the project that was just made
+    draft.clear();
+    visitedDraft.clear();
     setCreated(project);
   };
 
-  const handleCancel = () => (dirty || datasetStep?.dirty ? setConfirmCancel(true) : router.push(roleHref("/pages/project-list")));
-  const handleSaveDraft = () => toast.brand("Draft saved", { description: "This is a demo build with no real backend - nothing is actually persisted." });
+  const handleCancel = () => (dirty || draft.restored || datasetStep?.dirty ? setConfirmCancel(true) : router.push(roleHref("/pages/project-list")));
+  const handleSaveDraft = () => toast.brand("Draft saved", { description: "Your answers are kept in this browser until you create the project." });
 
   const role = useUserRole();
   const isGuest = role === "public-user";
 
   // A fresh key each time the sample goes in or comes out, so fields that keep their own state (the full title's tick,
-  // the extent picker's tab) show the new content.
+  // the extent picker's tab) show the new content. Option 2 fills its Datasets step too: the step's answers go in with the
+  // project form, and its files are added and taken out as the person's own are.
   const sampleKey = useSampleContent({
-    value: state,
+    value: { form: state, answers: datasetStep?.sample.answers },
     onChange: (next) => {
-      setState(next);
+      setState(next.form);
+      if (next.answers) datasetStep?.sample.setAnswers(next.answers);
       setDirty(true);
     },
-    sample: sampleProjectForm,
+    sample: () => ({ form: sampleProjectForm(), answers: datasetStep ? sampleAcknowledgement() : undefined }),
     enabled: !isGuest && !created,
+    files: datasetStep?.sample.files,
   });
 
   const sidebar = isGuest ? (
@@ -179,6 +188,7 @@ export function RegistrationFlow({ datasetStep, basePath = BASE_PATH }: { datase
       <RegistrationProgress
         sections={sections}
         current={created ? "review" : current}
+        created={!!created}
         state={state}
         visited={created ? new Set(sections) : visited}
         attempted={attempted}
@@ -198,13 +208,13 @@ export function RegistrationFlow({ datasetStep, basePath = BASE_PATH }: { datase
   else if (created) {
     main = (
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-        <SuccessScreen projectName={state.details.shortTitle || "Untitled project"} onGoToProject={() => router.push(roleHref(`${createdProjectHref(created.id)}${datasetStep?.hasFiles ? "&tab=datasets" : ""}`))} />
+        <SuccessScreen projectName={state.details.shortTitle || "Untitled project"} onGoToProject={() => router.push(roleHref(`${createdProjectHref(created.id)}${datasetStep?.hasFiles ? "&tab=datasets" : ""}`))} onViewTemplates={() => router.push(roleHref("/pages/template-finder"))} />
       </div>
     );
   } else {
     main = (
       <FormPage
-        eyebrow={stepNumber && stepTitle ? `Step ${stepNumber} of ${stepCount} - ${stepTitle}` : undefined}
+        eyebrow={stepTitle}
         title={meta.title}
         subtitle={meta.description}
         onCancel={handleCancel}
@@ -226,29 +236,54 @@ export function RegistrationFlow({ datasetStep, basePath = BASE_PATH }: { datase
         ) : current === "dataset" ? (
           datasetStep?.fields(showErrors)
         ) : (
-          <SectionFields key={sampleKey} id={current} state={state} onChange={update} showErrors={showErrors} version={version} />
+          <>
+            {SHOW_DUPLICATE_PREVIOUS && current === "basics" && !dirty && !datasetStep?.dirty && (
+              <DuplicatePreviousProject
+                onDuplicate={(form, from) => {
+                  setState(form);
+                  setDirty(true);
+                  setCopyKey((k) => k + 1);
+                  toast.brand(`Copied from ${from.code}`, { description: "Give the new project its own name." });
+                }}
+              />
+            )}
+            <SectionFields key={`${sampleKey}-${copyKey}-${draft.restored ? "restored" : "new"}`} id={current} state={state} onChange={update} showErrors={showErrors} version={version} />
+          </>
         )}
       </FormPage>
     );
   }
 
+  // The last crumb says which project this is: "New project" until it has a name, then the name with a Draft badge (once it is created it is a project, not a draft).
+  const projectName = state.details.shortTitle.trim();
+  const crumb = projectName ? (
+    <span className="inline-flex items-center gap-2">
+      {projectName}
+      {!created && (
+        <Badge size="sm" color="gray">
+          Draft
+        </Badge>
+      )}
+    </span>
+  ) : (
+    "New project"
+  );
+
   return (
     <>
-      <RegistrationShell sidebar={sidebar}>{main}</RegistrationShell>
+      <RegistrationShell sidebar={sidebar} current={crumb}>{main}</RegistrationShell>
       <DestructiveModal confirmIcon={Trash01} cancelIcon={ArrowLeft}
         isOpen={confirmCancel}
         onOpenChange={setConfirmCancel}
         title="Discard this project?"
-        description="You have unsaved details. Save a draft to keep them, or discard them."
-        confirmLabel="Discard project"
-        cancelLabel="Keep editing"
-        secondaryLabel="Save draft"
-        onSecondary={() => {
-          setConfirmCancel(false);
-          handleSaveDraft();
-        }}
+        description="You have unsaved details. Discard them, or cancel and keep editing."
+        confirmLabel="Discard"
+        cancelLabel="Cancel & keep editing"
+        footerLayout="column"
         onConfirm={() => {
           setConfirmCancel(false);
+          draft.clear();
+          visitedDraft.clear();
           router.push(roleHref("/pages/project-list"));
         }}
       />

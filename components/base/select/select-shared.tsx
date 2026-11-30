@@ -17,6 +17,10 @@ export type SelectItemType = {
     labelEnd?: string;
     /** Secondary text displayed alongside the label. */
     supportingText?: string;
+    /** A pill at the far right of the row (a limit that goes with the choice: "Max 2 years"). Opt-in; the row is as it was without it. */
+    pill?: string;
+    /** The pill's colour, for a pill that has to stand out (a status that decides the choice). Default gray, so every existing pill is unchanged. */
+    pillColor?: "gray" | "brand" | "success" | "warning" | "error";
     /** Leading icon component or element. */
     icon?: FC | ReactNode;
 };
@@ -47,8 +51,10 @@ export const sizes = {
         textContainer: "gap-x-1.5",
         shortcut: "pr-2.5",
     },
-    md: { root: "py-2 px-3 gap-2 *:data-icon:size-5", withIcon: "", text: "text-md", textContainer: "gap-x-1.5", shortcut: "pr-2.5" },
-    lg: { root: "py-2.5 px-3.5 gap-2 *:data-icon:size-5", withIcon: "", text: "text-md", textContainer: "gap-x-1.5", shortcut: "pr-3" },
+    // The 24px line (`leading-6`) makes a medium field 40px and a large one 44px, the same as Input and MultiSelect (`text-md` is not defined, so the
+    // line fell back to 21px: 37px and 41px).
+    md: { root: "py-2 px-3 gap-2 *:data-icon:size-5", withIcon: "", text: "text-md leading-6", textContainer: "gap-x-1.5", shortcut: "pr-2.5" },
+    lg: { root: "py-2.5 px-3.5 gap-2 *:data-icon:size-5", withIcon: "", text: "text-md leading-6", textContainer: "gap-x-1.5", shortcut: "pr-3" },
 };
 
 export const SelectContext = createContext<{ size: "sm" | "md" | "lg"; truncateAtWords?: boolean }>({ size: "md" });

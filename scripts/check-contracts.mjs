@@ -106,6 +106,15 @@ const hardRules = [
     message: "A FormPage screen uses tabs. Form sections live in column 2 as a FormSectionList (rendered through FormSidebar), never tabs or a stepper.",
   },
   {
+    // 3.14: every form has the Pre-fill sample content switch (the Prototype tools bar), so a walk-through never starts with typing.
+    id: "3.14",
+    name: "a form has the Pre-fill sample content switch",
+    test: (s) => /<FormPage[\s>]/.test(s) && !/\buseSampleContent\s*(?:<[^(]*>)?\s*\(/.test(s),
+    // The two review screens decide on what is already there rather than collect (3.14 "Not covered"), and the record drawer is not reached by any route (the live add-record form is record-full-view.tsx).
+    allow: ["project-detail/review-view.tsx", "project-detail/custom-concepts-review.tsx", "project-detail/record-form.tsx"],
+    message: "A form (<FormPage>) without the Pre-fill sample content switch. Call useSampleContent (app/_prototype-tools/sample-content.ts) with a sample that answers the whole form down its fullest branch, files included (CONTRACTS.md 3.14).",
+  },
+  {
     id: "4.7",
     name: "role belongs to the data owner's contact",
     test: (s) => /\bRegistered by\b/i.test(s),
@@ -117,7 +126,7 @@ const hardRules = [
     name: "table fits the viewport",
     test: (s) => /<TableCard\.Root\b/.test(s) && !/\bbodyScrollable\b/.test(s),
     // Tables embedded in a detail tab: the page is the scroll container there, and rows are few.
-    allow: ["_shared/dsa/dsa-detail.tsx", "observation-detail/page.tsx", "_shared/user-management/um-detail.tsx", "_shared/nominations/nomination-protection.tsx"],
+    allow: ["_shared/dsa/dsa-detail.tsx", "_shared/user-management/um-detail.tsx", "_shared/nominations/nomination-protection.tsx", "project-registration/species-restriction.tsx"],
     message: "A collection table without bodyScrollable. Every collection screen's table fits the viewport: header, search and pagination stay put and only the rows scroll (Table bodyScrollable + Table.Header sticky, see CONTRACTS.md 4.2).",
   },
   {
@@ -564,6 +573,18 @@ export function runChecks() {
     if (!OPEN_1_10.includes(m[1])) violations.push({ clause: "1.10", file: "app/layout.tsx", message: `The root layout renders ${m[1]}, which is built under app/. A behaviour or element more than one screen has is a component and is built in components/** with the designer's override (CONTRACTS.md 1.10, 1.4).` });
   }
 
+  // 2.11b a date is entered DD/MM/YYYY, always: both date fields fix the locale (an I18nProvider with DATE_ENTRY_LOCALE) and the locale is a day-first one, so a browser's own language never reorders the segments.
+  for (const f of ["components/custom/date-picker/input-date-picker.tsx", "components/base/input/input-date.tsx"]) {
+    const src = readFileSync(join(ROOT, f), "utf8");
+    if (!/<I18nProvider\s+locale=\{DATE_ENTRY_LOCALE\}/.test(src)) {
+      violations.push({ clause: "2.11b", file: f, message: "A date field that does not fix its locale (`<I18nProvider locale={DATE_ENTRY_LOCALE}>`): the segment order then follows the browser and an en-US browser draws MM/DD/YYYY. Dates are entered DD/MM/YYYY, always (CONTRACTS.md 2.11)." });
+    }
+  }
+  const dateLocale = existsSync(join(ROOT, "utils/date-entry-locale.ts")) ? readFileSync(join(ROOT, "utils/date-entry-locale.ts"), "utf8") : "";
+  if (!/DATE_ENTRY_LOCALE\s*=\s*"en-(AU|GB|NZ|IE|IN|ZA)"/.test(dateLocale)) {
+    violations.push({ clause: "2.11b", file: "utils/date-entry-locale.ts", message: "DATE_ENTRY_LOCALE is missing or is not a day-first locale (en-AU, en-GB). Dates are entered DD/MM/YYYY, always (CONTRACTS.md 2.11)." });
+  }
+
   // 2.17 one scrollbar: the browser's bar is off in one global rule and one component draws the thumb for every scroller. Neither may go, and no scroller makes its own (comments stripped).
   const css217 = readFileSync(join(ROOT, "app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   if (!/\*\s*\{\s*scrollbar-width:\s*none/.test(css217) || !/\*::-webkit-scrollbar\s*\{\s*display:\s*none/.test(css217)) {
@@ -618,6 +639,35 @@ export function runChecks() {
         if (LAB_IMPORT.test(line)) violations.push({ clause: "5.4", file: `${r}:${i + 1}`, message: "Imports from app/proto. Labs are left out of the deployed build, so production code must never depend on one; move what is shared into app/pages/_shared (CONTRACTS.md 5.4)." });
         else if (LAB_LINK.test(line)) violations.push({ clause: "5.4", file: `${r}:${i + 1}`, message: "Links to a /proto lab. Labs aren't deployed, so the link would 404; use labHref() from lib/lab-href.ts, which hides it in production (CONTRACTS.md 5.4)." });
       });
+    }
+  }
+
+  // 5.7 saved data keeps up with the code: every zustand persisted store declares its `version`, and one that has been bumped (2 or more)
+  // has the `migrate` that reads what was saved under the older ones. Without it zustand throws the saved value away. Whether a store's
+  // shape changed without its version moving is a judgement from the diff, so that part stays REVIEW (CONTRACTS.md 5.7).
+  for (const dir of ["app", "components", "lib", "config", "hooks", "utils"]) {
+    for (const file of walk(join(ROOT, dir))) {
+      const r = rel(file);
+      if (r.startsWith("app/proto/") || !/\.tsx?$/.test(r)) continue;
+      const src = readFileSync(file, "utf8");
+      if (!/zustand\/middleware/.test(src)) continue;
+      for (const m of src.matchAll(/\bpersist\s*[<(]/g)) {
+        const lineNo = src.slice(0, m.index).split("\n").length;
+        if (isComment(src.split("\n")[lineNo - 1])) continue;
+        // The call's own text: from its opening parenthesis to the one that closes it.
+        let depth = 0;
+        let end = src.indexOf("(", m.index);
+        const open = end;
+        for (; end < src.length; end++) {
+          if (src[end] === "(") depth++;
+          else if (src[end] === ")" && --depth === 0) break;
+        }
+        const call = src.slice(open, end);
+        if (!/\bname:\s*["'`]/.test(call)) continue;
+        const version = call.match(/\bversion:\s*(\d+)/);
+        if (!version) violations.push({ clause: "5.7a", file: `${r}:${lineNo}`, message: "A persisted store with no `version`. State it (`version: 0` if it has never changed) so a change to what it saves is a number that moves and a `migrate` that reads the old (CONTRACTS.md 5.7)." });
+        else if (Number(version[1]) >= 2 && !/\bmigrate\s*[:(]/.test(call)) violations.push({ clause: "5.7b", file: `${r}:${lineNo}`, message: `A persisted store at version ${version[1]} with no \`migrate\`: zustand drops what was saved under an older version. Write the migration (CONTRACTS.md 5.7).` });
+      }
     }
   }
 

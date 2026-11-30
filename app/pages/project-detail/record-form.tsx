@@ -21,12 +21,13 @@ import { Select } from "@/components/base/select/select";
 import { TextArea } from "@/components/base/textarea/textarea";
 import { InputDatePicker } from "@/components/custom/date-picker/input-date-picker";
 import { toast } from "@/components/application/toast/toast";
+import { CoordinateFields } from "@/app/pages/_shared/coordinate-fields";
 import { FormPage } from "@/app/pages/_shared/form-page";
 import { FormRow } from "@/app/pages/_shared/form-row";
 import { artefactTypeMeta, type ArtefactType } from "@/app/pages/_shared/artefact-lightbox";
 import { EditDrawer } from "./edit-drawer";
 import { useEditStore, type SurveyArtefact } from "./edit-store";
-import { nameRow } from "./record-rules";
+import { autoName, copySection, inheritsStartDate, nameRow } from "./record-rules";
 import type { ProjectMeta } from "./project-seed";
 import { formatDate, type MetaRow, type MetaSection, type SurveyRecord } from "./survey-data";
 
@@ -36,7 +37,7 @@ export { LOCKED, LONG };
 const DATE_TERMS = new Set(["eventDate", "measurementDeterminedDate"]);
 export const SELECTS: Record<string, string[]> = {
   "Basis of record": ["HumanObservation", "PreservedSpecimen", "MachineObservation"],
-  "Occurrence status": ["Present", "Absent"],
+  "Occurrence status": ["Present", "Not detected"],
   "Establishment means": ["Native", "Introduced", "Uncertain"],
   "Verification status": ["Verified by expert", "Unverified", "Needs review"],
   "Photopoint marker present": ["Yes", "No"],
@@ -84,7 +85,8 @@ export interface TrapEntryDraft extends TrapEntry {
 }
 
 export function toDraft(record: SurveyRecord, attachments: SurveyArtefact[]): Draft {
-  const observerRow = record.sections.find((s) => s.id === "observers")?.rows?.[0];
+  // The observers are a section of their own on most events, or a row of Details (an Opportune, a Point intercept): the row that says who recorded.
+  const observerRow = record.sections.flatMap((s) => s.rows ?? []).find((r) => r.term === "recordedBy");
   const customRows = (record.sections.find((s) => s.id === "custom")?.rows ?? []).filter((r) => r.label !== "Custom properties");
   return {
     record: { ...record, sections: record.sections.map((s) => ({ ...s, rows: s.rows?.map((r) => ({ ...r })) })) },
@@ -106,9 +108,21 @@ export function toDraft(record: SurveyRecord, attachments: SurveyArtefact[]): Dr
   };
 }
 
+/** The draft with one section's values taken from `source` again (Temporal details, Observers or Location information): what "Use the parent event's values" does. */
+export function takeSectionIntoDraft(draft: Draft, source: SurveyRecord, sectionId: string): Draft {
+  const fresh = toDraft(copySection(draft.record, source, sectionId), draft.attachments);
+  return {
+    ...draft,
+    record: fresh.record,
+    ...(sectionId === "temporal" ? { date: fresh.date } : {}),
+    ...(sectionId === "observers" ? { observers: fresh.observers } : {}),
+    ...(sectionId === "location" ? { lat: fresh.lat, lon: fresh.lon, location: fresh.location } : {}),
+  };
+}
+
 /** Rows edited as ordinary fields (not the name, dates, observers or custom list, which have their own controls). */
 export function isPlainRow(record: SurveyRecord, section: MetaSection, row: MetaRow): boolean {
-  if (section.id === "observers" || section.id === "custom") return false;
+  if (section.id === "observers" || section.id === "custom" || row.term === "recordedBy") return false;
   const nr = nameRow(record);
   if (nr && nr.section === section.id && nr.label === row.label) return false;
   if (row.term && DATE_TERMS.has(row.term)) return false;
@@ -118,9 +132,15 @@ export function isPlainRow(record: SurveyRecord, section: MetaSection, row: Meta
   return true;
 }
 
-export function fromDraft(d: Draft): SurveyRecord {
-  const iso = d.date ? d.date.toString() : d.record.date;
+/** `records` are the project's, to number an unnamed record: with none given (a draft read on its own) a blank name stays blank. */
+export function fromDraft(d: Draft, records?: SurveyRecord[]): SurveyRecord {
+  // A start date left empty on an Opportune or a Point intercept is the parent event's (the frames: "if not specified inherit from parent").
+  const parent = records?.find((r) => r.id === d.record.parentId);
+  const iso = d.date ? d.date.toString() : inheritsStartDate(d.record) && parent?.date ? parent.date : d.record.date;
   const nr = nameRow(d.record);
+  const species = d.record.kind === "occurrence" ? speciesOf(d.record.sections) ?? d.scientificName.trim() : d.record.scientificName;
+  // An occurrence is named by its species (designer, 17 Nov 2026), so a name typed or carried from before is not kept.
+  const name = d.record.kind === "occurrence" && species ? species : d.name.trim() || (records ? autoName({ ...d.record, scientificName: species }) : "");
   const observers = d.observers.map((o) => o.name.trim()).filter(Boolean);
   const sections = d.record.sections.map((s): MetaSection => {
     const measurements = s.measurements ? d.measurements.filter((m) => m.type.trim()).map(({ type, value, unit, method }) => ({ type, value, unit, method })) : undefined;
@@ -136,7 +156,8 @@ export function fromDraft(d: Draft): SurveyRecord {
       ...s,
       ...(measurements ? { measurements } : {}),
       rows: s.rows?.map((r) => {
-        if (nr && nr.section === s.id && nr.label === r.label) return { ...r, value: d.name };
+        if (nr && nr.section === s.id && nr.label === r.label) return { ...r, value: name };
+        if (r.term === "recordedBy") return { ...r, value: observers.join(" | ") || "Not provided" };
         if ((r.term && DATE_TERMS.has(r.term)) || r.label === "Established") return { ...r, value: formatDate(iso) };
         if (d.record.kind === "occurrence" && r.label === "Scientific name") return { ...r, value: d.scientificName };
         return r;
@@ -163,7 +184,7 @@ export function fromDraft(d: Draft): SurveyRecord {
   return {
     ...d.record,
     location,
-    name: d.name.trim(),
+    name,
     scientificName: d.record.kind === "occurrence" ? speciesOf(withIbra) ?? d.scientificName.trim() : d.record.scientificName,
     date: iso,
     lat: finalLat,
@@ -173,16 +194,17 @@ export function fromDraft(d: Draft): SurveyRecord {
 }
 
 /** An occurrence's scientific name, from its "NSX code & species" row. */
-function speciesOf(sections: MetaSection[]): string | undefined {
+export function speciesOf(sections: MetaSection[]): string | undefined {
   const row = sections.flatMap((s) => s.rows ?? []).find((r) => r.type === "species");
   return row ? nsxSpecies(row.value)?.scientific : undefined;
 }
 
 export function missingFor(d: Draft): string[] {
   const out: string[] = [];
-  if (!d.name.trim()) out.push(d.record.kind === "occurrence" ? "Occurrence name" : d.record.kind === "observation" ? "Observation name" : "Name");
   if (d.record.kind === "occurrence" && !(speciesOf(d.record.sections) ?? d.scientificName.trim())) out.push("Species");
-  if (!d.date) out.push("Date");
+  if (!d.date && !inheritsStartDate(d.record)) out.push("Date");
+  // A concept marked required on the record's own frame ("Location comment" on an Opportune and a Point intercept).
+  for (const s of d.record.sections) for (const r of s.rows ?? []) if (r.required && (!r.value.trim() || EMPTY.has(r.value.trim()))) out.push(r.label);
   if (!d.record.locationNote && (!Number.isFinite(Number(d.lat)) || !Number.isFinite(Number(d.lon)) || d.lat.trim() === "" || d.lon.trim() === "")) out.push("Latitude and longitude");
   if (d.measurements.some((m) => (m.type.trim() || m.value.trim()) && !(m.type.trim() && m.value.trim()))) out.push("A name and value for each measurement");
   if (d.properties.some((p) => p.value.trim() && !p.name.trim())) out.push("A name for each custom property");
@@ -267,7 +289,7 @@ export function RecordDrawer({
       setAttempted(true);
       return;
     }
-    const next = fromDraft(draft);
+    const next = fromDraft(draft, store.records);
     if (mode === "create") store.addRecord(next);
     else store.saveRecord(next);
     store.setArtefactsFor(next.id, draft.attachments.map((a) => ({ ...a, recordId: next.id, recordLabel: `${next.type} ${next.code}` })));
@@ -300,20 +322,20 @@ export function RecordDrawer({
           onPrimary={save}
         >
           <div className="flex flex-col">
-            <FormRow title={record.kind === "occurrence" ? "Species" : "Name"} required description={record.kind === "occurrence" ? "The species as recorded." : "What people will call this record."}>
-              <Input
-                label={record.kind === "occurrence" ? "Occurrence name" : "Name"}
-                isRequired
-                value={draft.name}
-                onChange={(name) => patch({ name })}
-                isInvalid={showErr && !draft.name.trim()}
-                hint={showErr && !draft.name.trim() ? "This field is required" : undefined}
-              />
+            <FormRow title={record.kind === "occurrence" ? "Species" : "Name"} required={record.kind === "occurrence"} description={record.kind === "occurrence" ? "The species as recorded." : "What people will call this record."}>
+              {record.kind !== "occurrence" && (
+                <Input
+                  label="Name"
+                  value={draft.name}
+                  placeholder={autoName({ ...record, scientificName: draft.scientificName.trim() || record.scientificName })}
+                  onChange={(name) => patch({ name })}
+                />
+              )}
               {record.kind === "occurrence" && (
                 <Input
                   label="Scientific name"
                   isRequired
-                  placeholder="E.g., Isoodon obesulus"
+                  placeholder="Isoodon obesulus"
                   value={draft.scientificName}
                   onChange={(scientificName) => patch({ scientificName })}
                   isInvalid={showErr && !draft.scientificName.trim()}
@@ -334,7 +356,7 @@ export function RecordDrawer({
                     {draft.observers.map((o, i) => (
                       <div key={o.id} className="flex items-end gap-2">
                         <div className="flex-1">
-                          <Input label={i === 0 ? "Name" : undefined} aria-label={`Observer ${i + 1}`} value={o.name} onChange={(v) => patch({ observers: draft.observers.map((x) => (x.id === o.id ? { ...x, name: v } : x)) })} />
+                          <Input label={i === 0 ? "Name" : undefined} aria-label={`Observer ${i + 1}`} placeholder="Olivia Wyatt" value={o.name} onChange={(v) => patch({ observers: draft.observers.map((x) => (x.id === o.id ? { ...x, name: v } : x)) })} />
                         </div>
                         <Button color="secondary" size="md" iconLeading={Trash01} aria-label={`Remove observer ${i + 1}`} onClick={() => patch({ observers: draft.observers.filter((x) => x.id !== o.id) })} />
                       </div>
@@ -361,10 +383,10 @@ export function RecordDrawer({
                             <Button color="secondary" size="sm" iconLeading={Trash01} aria-label={`Remove measurement ${i + 1}`} onClick={() => patch({ measurements: draft.measurements.filter((x) => x.id !== m.id) })} />
                           </div>
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <Input label="Measurement" hint="dwc:measurementType" value={m.type} onChange={(v) => set({ type: v })} isInvalid={!!incomplete && !m.type.trim()} />
-                            <Input label="Value" hint="dwc:measurementValue" value={m.value} onChange={(v) => set({ value: v })} isInvalid={!!incomplete && !m.value.trim()} />
-                            <Input label="Unit" hint="dwc:measurementUnit" value={m.unit} onChange={(v) => set({ unit: v })} />
-                            <Input label="Method" hint="dwc:measurementMethod" value={m.method} onChange={(v) => set({ method: v })} />
+                            <Input label="Measurement" placeholder="Body length" hint="dwc:measurementType" value={m.type} onChange={(v) => set({ type: v })} isInvalid={!!incomplete && !m.type.trim()} />
+                            <Input label="Value" placeholder="12" hint="dwc:measurementValue" value={m.value} onChange={(v) => set({ value: v })} isInvalid={!!incomplete && !m.value.trim()} />
+                            <Input label="Unit" placeholder="mm" hint="dwc:measurementUnit" value={m.unit} onChange={(v) => set({ unit: v })} />
+                            <Input label="Method" placeholder="Callipers" hint="dwc:measurementMethod" value={m.method} onChange={(v) => set({ method: v })} />
                           </div>
                         </div>
                       );
@@ -384,8 +406,8 @@ export function RecordDrawer({
                     {draft.properties.map((p, i) => (
                       <div key={p.id} className="flex items-end gap-2">
                         <div className="grid flex-1 gap-2 sm:grid-cols-2">
-                          <Input label={i === 0 ? "Property" : undefined} aria-label={`Property ${i + 1} name`} value={p.name} onChange={(v) => patch({ properties: draft.properties.map((x) => (x.id === p.id ? { ...x, name: v } : x)) })} />
-                          <Input label={i === 0 ? "Value" : undefined} aria-label={`Property ${i + 1} value`} value={p.value} onChange={(v) => patch({ properties: draft.properties.map((x) => (x.id === p.id ? { ...x, value: v } : x)) })} />
+                          <Input label={i === 0 ? "Property" : undefined} aria-label={`Property ${i + 1} name`} placeholder="Weather" value={p.name} onChange={(v) => patch({ properties: draft.properties.map((x) => (x.id === p.id ? { ...x, name: v } : x)) })} />
+                          <Input label={i === 0 ? "Value" : undefined} aria-label={`Property ${i + 1} value`} placeholder="Light rain" value={p.value} onChange={(v) => patch({ properties: draft.properties.map((x) => (x.id === p.id ? { ...x, value: v } : x)) })} />
                         </div>
                         <Button color="secondary" size="md" iconLeading={Trash01} aria-label={`Remove property ${i + 1}`} onClick={() => patch({ properties: draft.properties.filter((x) => x.id !== p.id) })} />
                       </div>
@@ -408,10 +430,14 @@ export function RecordDrawer({
                         <Lock01 className="size-3.5 shrink-0" /> Coordinates are generalised for this restricted species and can&apos;t be edited here.
                       </p>
                     ) : (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <Input label="Latitude" isRequired hint="dwc:decimalLatitude" value={draft.lat} onChange={(lat) => patch({ lat })} />
-                        <Input label="Longitude" isRequired hint="dwc:decimalLongitude" value={draft.lon} onChange={(lon) => patch({ lon })} />
-                      </div>
+                      <CoordinateFields
+                        isRequired
+                        latHint="dwc:decimalLatitude"
+                        lonHint="dwc:decimalLongitude"
+                        lat={draft.lat.trim() === "" ? null : Number(draft.lat)}
+                        lon={draft.lon.trim() === "" ? null : Number(draft.lon)}
+                        onChange={(lat, lon) => patch({ lat: lat == null ? "" : String(lat), lon: lon == null ? "" : String(lon) })}
+                      />
                     ))}
                   {rows.map((row) => {
                     const hint = row.term ? `dwc:${row.term}` : undefined;

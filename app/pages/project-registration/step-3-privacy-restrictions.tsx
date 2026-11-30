@@ -14,23 +14,26 @@
 // an index would silently point at the wrong card afterwards. Deselecting a type never clears its
 // own form state (same as the accordion version), so re-selecting it brings the answers back.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { today, getLocalTimeZone } from "@internationalized/date";
 import { Database01, DotsHorizontal, Edit05, Feather, Globe01, Hourglass03, Lock01, LockKeyholeCircle, MarkerPin04, Users03 } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { MultiSelect } from "@/components/base/select/multi-select";
 import { InputDatePicker } from "@/components/custom/date-picker/input-date-picker";
 import { Input } from "@/components/base/input/input";
+import { HintText } from "@/components/base/input/hint-text";
 import { TextArea } from "@/components/base/textarea/textarea";
+import { RecordRow } from "@/app/pages/_shared/record-hero";
 import { TypeformCard, ChoiceTile } from "./typeform-card";
 import { EMBARGO_TYPE_OPTIONS, PROJECT_METADATA_CONCEPTS, REGISTRATION_SPECIES, SPECIES_CONCEPTS, maxEmbargoMonths, formatEmbargoDuration } from "./data";
 import { SpeciesRestrictionSection, isSpeciesEntryValid } from "./species-restriction";
 import { LocationRestrictionSection, isLocationEntryValid } from "./location-restriction";
 import { ExpectationSelect, JustificationField, expectationLabel } from "./restriction-fields";
 import { ConceptRows, isConceptRowsValid, conceptLabel } from "./concept-rows";
-import { allRecordsOf, culturalOf, type EmbargoType, type RestrictionTypeKey, type RestrictionsState } from "./types";
+import { allRecordsOf, culturalOf, firstNationsOf, type EmbargoType, type RestrictionTypeKey, type RestrictionsState } from "./types";
 
-const EMBARGO_TYPE_ITEMS = EMBARGO_TYPE_OPTIONS.map((o) => ({ id: o.id, label: o.label }));
+// Each type says its longest period, as a pill at the far right of its row in the list (the designer, 1 Dec 2026).
+const EMBARGO_TYPE_ITEMS = EMBARGO_TYPE_OPTIONS.map((o) => ({ id: o.id, label: o.label, pill: `Max ${formatEmbargoDuration(o.maxMonths)}` }));
 
 export const RESTRICTION_TYPE_META: { key: RestrictionTypeKey; title: string; description: string; icon: typeof Lock01 }[] = [
     { key: "embargo", title: "Embargo", description: "Temporarily hide this project from all users until a specified date", icon: Hourglass03 },
@@ -39,7 +42,7 @@ export const RESTRICTION_TYPE_META: { key: RestrictionTypeKey; title: string; de
     { key: "locations", title: "Restrict data based on Locations", description: "Manage protection rules for sensitive locations recorded in this project", icon: MarkerPin04 },
     { key: "all", title: "Restrict all records within this Project", description: "Every record in this project is restricted", icon: LockKeyholeCircle },
     { key: "metadata", title: "Restrict data based on Project Metadata", description: "Set protection rules for project data such as collection methods and observer details", icon: Database01 },
-    { key: "other", title: "Other Restrictions", description: "Request protection rules for any other restrictions associated with this project", icon: DotsHorizontal },
+    { key: "other", title: "Other restrictions", description: "Request protection rules for any other restrictions associated with this project", icon: DotsHorizontal },
 ];
 
 /** The kinds of restriction a person can switch on (the designer, 25 Oct 2026): Embargo, Species, Cultural Sensitivities,
@@ -50,7 +53,6 @@ export const OFFERED_RESTRICTION_TYPES = RESTRICTION_TYPE_META.filter((m) => m.k
 export function isEmbargoValid(embargo: RestrictionsState["embargo"]): boolean {
     return (
         embargo.types.length > 0 &&
-        (!embargo.types.includes("other") || embargo.typeOther.trim().length > 0) &&
         embargo.reason.trim().length > 0 &&
         !!embargo.endDate
     );
@@ -60,7 +62,8 @@ export function isTypeValid(key: RestrictionTypeKey, r: RestrictionsState): bool
     if (key === "embargo") return isEmbargoValid(r.embargo);
     // A "restrict by species/location" choice with nothing nominated restricts nothing - the
     // accordion version let this through silently; each now needs at least one real entry.
-    if (key === "species") return r.species.length > 0 && r.species.every(isSpeciesEntryValid);
+    // Add Project's Species kind (1 Dec 2026) is answered, not nominated: whether the species already restricted statewide cover the person's concerns. A project that names species of its own is checked entry by entry.
+    if (key === "species") return r.species.length > 0 ? r.species.every(isSpeciesEntryValid) : (r.speciesOfConcern?.length ?? 0) > 0 || r.speciesCovered === "yes" || r.speciesCovered === "no";
     if (key === "locations") return r.locations.length > 0 && r.locations.every(isLocationEntryValid);
     if (key === "cultural") {
         const c = culturalOf(r);
@@ -71,7 +74,75 @@ export function isTypeValid(key: RestrictionTypeKey, r: RestrictionsState): bool
     return r.otherRestrictions.trim().length > 0;
 }
 
+/** First Nations considerations (1 Dec 2026): "Authorised" needs the approving authority named; "Restricted" needs the Indigenous Information Authority, how to reach it, and a justification. "None" asks nothing. */
+export function isFirstNationsValid(r: RestrictionsState): boolean {
+    const choice = firstNationsOf(r);
+    if (choice === "authorised") return !!(r.iiaReference ?? "").trim();
+    if (choice === "restricted") {
+        const c = culturalOf(r);
+        return !!c.authority.trim() && !!c.contact.trim() && !!c.justification.trim();
+    }
+    return true;
+}
+
+/** The restrictions as plain lines, each a label and what it says, for a callout or a summary (the dataset upload, 1 Dec 2026): the kinds that are on, in their short names, then First Nations considerations
+ *  when there are any (the choice, and the authority it names). Nothing when nothing applies. Plain text, so it can be kept on a dataset. */
+export function restrictionLines(r: RestrictionsState): { label: string; value: string }[] {
+    const first = firstNationsOf(r);
+    const cultural = culturalOf(r);
+    const lines = r.hasRestrictions || r.enabledTypes.size > 0
+        ? RESTRICTION_TYPE_META.filter((m) => r.enabledTypes.has(m.key) && !(m.key === "cultural" && first === "restricted")).map((m) => ({
+              label: m.key === "species" ? "Species" : m.key === "cultural" ? "Cultural sensitivities" : m.title,
+              value: restrictionSummaryFor(m.key, r),
+          }))
+        : [];
+    if (first !== "none") {
+        const authority = first === "authorised" ? (r.iiaReference ?? "").trim() : cultural.authority.trim();
+        lines.push({ label: "First Nations considerations", value: [first === "authorised" ? "Authorised Open Data under Indigenous Information Authority (IIA) clearance" : "Restricted - subject to Indigenous Information Authority (IIA) conditions", authority].filter(Boolean).join(", ") });
+    }
+    return lines;
+}
+
+/** What a dataset's own restrictions still need (the dataset upload, 1 Dec 2026): one kind, or First Nations considerations, and every kind's own details, named as the form names them. Empty when complete. */
+export function ownRestrictionsMissing(r: RestrictionsState): string[] {
+    const out: string[] = [];
+    const first = firstNationsOf(r);
+    if (r.enabledTypes.size === 0 && first === "none") out.push("At least one kind of restriction, or First Nations considerations");
+    if (r.enabledTypes.has("embargo") && !isEmbargoValid(r.embargo)) out.push("Embargo details");
+    if (r.enabledTypes.has("species") && !isTypeValid("species", r)) out.push("The species you are concerned about");
+    if (r.enabledTypes.has("other") && !r.otherRestrictions.trim()) out.push("Explanation of the other restrictions");
+    if (first === "authorised" && !(r.iiaReference ?? "").trim()) out.push("Indigenous Information Authority (IIA) name or reference");
+    if (first === "restricted") {
+        const c = culturalOf(r);
+        if (!c.authority.trim()) out.push("Indigenous Information Authority");
+        if (!c.contact.trim()) out.push("IIA contact details");
+        if (!c.justification.trim()) out.push("Justification for the First Nations restriction");
+    }
+    return out;
+}
+
+/** The person ticked Species on Add Project and said the species already restricted statewide do not cover their concerns, and has named none of their own: a sensitive species nomination is still to be made, and the
+ *  project page says so (the designer, 1 Dec 2026: "you mentioned you had species restrictions, please fill out the sensitive nomination form"). */
+export function speciesNominationNeeded(r: RestrictionsState): boolean {
+    return r.hasRestrictions && r.enabledTypes.has("species") && r.speciesCovered === "no" && r.species.length === 0;
+}
+
+/** The species the person named that the statewide list does not cover, by id (the scientific name the nomination form opens on). Empty where no nomination is needed. */
+export function speciesIdsNeedingNomination(r: RestrictionsState): string[] {
+    if (!speciesNominationNeeded(r)) return [];
+    return (r.speciesOfConcern ?? []).filter((id) => {
+        const s = REGISTRATION_SPECIES.find((x) => x.id === id);
+        return !!s && !s.alreadySensitive;
+    });
+}
+
+/** The common names of the species the person named that the statewide list does not cover, for the project page's notice ("Bush Stone-curlew needs a nomination"). Empty where no nomination is needed. */
+export function speciesNeedingNomination(r: RestrictionsState): string[] {
+    return speciesIdsNeedingNomination(r).flatMap((id) => REGISTRATION_SPECIES.find((x) => x.id === id)?.commonName ?? []);
+}
+
 export function isStep3Valid(restrictions: RestrictionsState): boolean {
+    if (!isFirstNationsValid(restrictions)) return false;
     if (!restrictions.hasRestrictions) return true;
     if (restrictions.enabledTypes.size === 0) return false;
     return Array.from(restrictions.enabledTypes).every((key) => isTypeValid(key, restrictions));
@@ -94,9 +165,17 @@ export const TYPE_CARD_TITLES: Record<RestrictionTypeKey, { title: string; descr
  *  Overview stage, which shows this same summary before the user opens the real editor). */
 export function restrictionSummaryFor(key: RestrictionTypeKey, value: RestrictionsState): string {
     if (key === "embargo") {
-        const labels = value.embargo.types.map((t) => (t === "other" && value.embargo.typeOther ? value.embargo.typeOther : EMBARGO_TYPE_OPTIONS.find((o) => o.id === t)?.label)).join(", ");
+        const labels = value.embargo.types.map((t) => EMBARGO_TYPE_OPTIONS.find((o) => o.id === t)?.label ?? t).join(", ");
         const until = value.embargo.endDate ? ` - until ${value.embargo.endDate.toDate(getLocalTimeZone()).toLocaleDateString("en-AU")}` : "";
         return `${labels}${until}`;
+    }
+    if (key === "species" && value.species.length === 0) {
+        const chosen = (value.speciesOfConcern ?? []).map((id) => REGISTRATION_SPECIES.find((s) => s.id === id)).filter((s): s is NonNullable<typeof s> => !!s);
+        if (chosen.length > 0) {
+            const needs = chosen.filter((s) => !s.alreadySensitive);
+            return `${chosen.map((s) => s.commonName).join(", ")}${needs.length > 0 ? `. A sensitive species nomination is still to be made for ${needs.map((s) => s.commonName).join(", ")}` : ". Already restricted statewide"}`;
+        }
+        return value.speciesCovered === "no" ? "A sensitive species nomination is still to be made" : value.speciesCovered === "yes" ? "The species already restricted statewide cover this project" : "";
     }
     if (key === "species")
         return value.species
@@ -129,19 +208,33 @@ export function restrictionsSummaryRows(value: RestrictionsState): { key: Restri
  *  Owns its own local "has the user touched the embargo end date" tracking (reset per mount, which
  *  is correct here - each standalone edit session starts fresh) rather than depending on the
  *  wizard's own step-level state, since a standalone caller never has that state to hand down. */
+/** How a caller lays one field group out. Add Project passes its form row (label and help on the left, the field on the right, CONTRACTS 4.1
+ *  item 3); without it the fields stack under their own labels, as the project page's cards show them. */
+export type RestrictionRow = (row: { title: string; required?: boolean; children: ReactNode }) => ReactNode;
+
 export function RestrictionTypeFields({
     typeKey,
     value,
     onChange,
     showErrors = false,
+    row,
 }: {
     typeKey: RestrictionTypeKey;
     value: RestrictionsState;
     onChange: (value: RestrictionsState) => void;
     /** True once the person tried to move on with something missing: the newer kinds mark their empty fields. */
     showErrors?: boolean;
+    /** Opt-in: lay each field group out as a row of the caller's form. The row's title is then the field's label, so the field carries it as its
+     *  accessible name only. */
+    row?: RestrictionRow;
 }) {
     const patch = (partial: Partial<RestrictionsState>) => onChange({ ...value, ...partial });
+    const inRows = !!row;
+    // One field group: the caller's row, or the group as it is.
+    const group = (title: string, required: boolean, children: ReactNode) => (row ? row({ title, required, children }) : children);
+    // A field's label: its own when stacked, the row's title (so only an accessible name here) in a row.
+    const named = (label: string) => (inRows ? { "aria-label": label } : { label });
+    const stack = (children: ReactNode) => (inRows ? <>{children}</> : <div className="flex flex-col gap-4">{children}</div>);
 
     const [embargoEndDateTouched, setEmbargoEndDateTouched] = useState(false);
     const embargoMaxMonths = maxEmbargoMonths(value.embargo.types);
@@ -158,64 +251,70 @@ export function RestrictionTypeFields({
               : value.embargo.endDate && value.embargo.endDate.compare(newMaxDate) > 0
                 ? newMaxDate
                 : value.embargo.endDate;
-        patch({ embargo: { ...value.embargo, types, typeOther: types.includes("other") ? value.embargo.typeOther : "", endDate } });
+        patch({ embargo: { ...value.embargo, types, endDate } });
     };
 
     if (typeKey === "embargo")
-        return (
-            <div className="flex flex-col gap-4">
-                <MultiSelect
-                    label="Select type of Embargo"
-                    placeholder="Select embargo type(s)"
-                    isRequired
-                    items={EMBARGO_TYPE_ITEMS}
-                    selectedKeys={new Set(value.embargo.types)}
-                    onSelectionChange={(keys) => handleEmbargoTypesChange(keys as Set<string>)}
-                    onReset={() => handleEmbargoTypesChange(new Set())}
-                    onSelectAll={() => handleEmbargoTypesChange(new Set(EMBARGO_TYPE_ITEMS.map((o) => o.id)))}
-                >
-                    {(item) => <MultiSelect.Item {...item} selectionIndicator="checkbox" selectionIndicatorAlign="left" />}
-                </MultiSelect>
-                {value.embargo.types.length > 0 && (
-                    <ul className="-mt-2 flex flex-col gap-1 text-sm text-tertiary">
-                        {value.embargo.types.map((t) => (
-                            <li key={t}>{EMBARGO_TYPE_OPTIONS.find((o) => o.id === t)?.description}</li>
-                        ))}
-                    </ul>
-                )}
-                {value.embargo.types.includes("other") && (
-                    <Input label="Please specify" isRequired value={value.embargo.typeOther} onChange={(v) => patch({ embargo: { ...value.embargo, typeOther: v } })} />
+        return stack(
+            <>
+                {group(
+                    "Type of embargo",
+                    true,
+                    <>
+                        <MultiSelect
+                            {...named("Type of embargo")}
+                            placeholder="Select embargo type(s)"
+                            isRequired
+                            items={EMBARGO_TYPE_ITEMS}
+                            selectedKeys={new Set(value.embargo.types)}
+                            onSelectionChange={(keys) => handleEmbargoTypesChange(keys as Set<string>)}
+                            onReset={() => handleEmbargoTypesChange(new Set())}
+                            onSelectAll={() => handleEmbargoTypesChange(new Set(EMBARGO_TYPE_ITEMS.map((o) => o.id)))}
+                        >
+                            {(item) => <MultiSelect.Item {...item} selectionIndicator="checkbox" selectionIndicatorAlign="left" />}
+                        </MultiSelect>
+                        {value.embargo.types.length > 0 && (
+                            // What each chosen type means: one row per type in a bordered card, the type on the left and its meaning on the right (the
+                            // record pages' own label and value row, as the review uses), in the order they were chosen. They were four loose sentences
+                            // with nothing saying which type each was about.
+                            <div className="overflow-hidden rounded-xl border border-secondary bg-primary">
+                                {value.embargo.types.map((t) => {
+                                    const option = EMBARGO_TYPE_OPTIONS.find((o) => o.id === t);
+                                    return (
+                                        <RecordRow key={t} label={option?.label ?? t}>
+                                            <span className="text-balance">{option?.description}</span>
+                                        </RecordRow>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </>,
                 )}
                 {/* "Justification", as every other kind of restriction asks it (the designer, 25 Oct 2026; it was "Reason"). */}
-                <JustificationField value={value.embargo.reason} onChange={(v) => patch({ embargo: { ...value.embargo, reason: v } })} showErrors={showErrors} />
-                <div className="flex w-full max-w-xs flex-col gap-1.5">
-                    <InputDatePicker
-                        label="Embargo End Date"
-                        isRequired
-                        value={value.embargo.endDate}
-                        onChange={(v) => {
-                            setEmbargoEndDateTouched(true);
-                            patch({ embargo: { ...value.embargo, endDate: v } });
-                        }}
-                        minValue={today(getLocalTimeZone())}
-                        maxValue={embargoMaxDate ?? undefined}
-                    />
-                    {embargoMaxDate && (
-                        <p className="text-xs text-tertiary">
-                            Maximum embargo period for the selected type{value.embargo.types.length > 1 ? "s" : ""}: {formatEmbargoDuration(embargoMaxMonths)}
-                        </p>
-                    )}
-                </div>
-                {/* The designer, 25 Oct 2026: what still needs care once the embargo has ended is asked here, with the embargo. */}
-                <TextArea
-                    label="Data sensitivities after the embargo ends"
-                    placeholder="Please outline below any additional data sensitivities of the project to consider once the embargo has ended"
-                    hint="Optional. A BioData Admin reviews these before the data is released."
-                    rows={3}
-                    value={value.embargo.afterEmbargo ?? ""}
-                    onChange={(v) => patch({ embargo: { ...value.embargo, afterEmbargo: v } })}
-                />
-            </div>
+                {group("Justification", true, <JustificationField value={value.embargo.reason} onChange={(v) => patch({ embargo: { ...value.embargo, reason: v } })} showErrors={showErrors} hideLabel={inRows} />)}
+                {group(
+                    "Embargo end date",
+                    true,
+                    <div className="flex w-full max-w-xs flex-col gap-1.5">
+                        <InputDatePicker
+                            {...named("Embargo end date")}
+                            isRequired
+                            value={value.embargo.endDate}
+                            onChange={(v) => {
+                                setEmbargoEndDateTouched(true);
+                                patch({ embargo: { ...value.embargo, endDate: v } });
+                            }}
+                            minValue={today(getLocalTimeZone())}
+                            maxValue={embargoMaxDate ?? undefined}
+                        />
+                        {embargoMaxDate && (
+                            <HintText>
+                                Maximum embargo period for the selected type{value.embargo.types.length > 1 ? "s" : ""}: {formatEmbargoDuration(embargoMaxMonths)}
+                            </HintText>
+                        )}
+                    </div>,
+                )}
+            </>,
         );
 
     if (typeKey === "cultural") {
@@ -223,64 +322,76 @@ export function RestrictionTypeFields({
         const c = culturalOf(value);
         const set = (p: Partial<typeof c>) => patch({ cultural: { ...c, ...p } });
         const missing = (v: string) => showErrors && !v.trim();
-        return (
-            <div className="flex flex-col gap-4">
-                <Input
-                    label="Indigenous Information Authority"
-                    isRequired
-                    placeholder="The community, organisation or person who speaks for this information"
-                    value={c.authority}
-                    onChange={(authority) => set({ authority })}
-                    isInvalid={missing(c.authority)}
-                    hint={missing(c.authority) ? "Enter the Indigenous Information Authority" : undefined}
-                />
-                <TextArea
-                    label="IIA contact details"
-                    isRequired
-                    rows={2}
-                    placeholder="Name, email and phone number"
-                    hint={missing(c.contact) ? "Enter the contact details" : "How a BioData Admin can reach the Indigenous Information Authority."}
-                    value={c.contact}
-                    onChange={(contact) => set({ contact })}
-                    isInvalid={missing(c.contact)}
-                />
-                <ExpectationSelect value={c.expectation} onChange={(expectation) => set({ expectation })} />
-                <JustificationField value={c.justification} onChange={(justification) => set({ justification })} showErrors={showErrors} />
-            </div>
+        return stack(
+            <>
+                {group(
+                    "Indigenous Information Authority",
+                    true,
+                    <Input
+                        {...named("Indigenous Information Authority")}
+                        isRequired
+                        placeholder="The community, organisation or person who speaks for this information"
+                        value={c.authority}
+                        onChange={(authority) => set({ authority })}
+                        isInvalid={missing(c.authority)}
+                        hint={missing(c.authority) ? "Enter the Indigenous Information Authority" : undefined}
+                    />,
+                )}
+                {group(
+                    "IIA contact details",
+                    true,
+                    <TextArea
+                        {...named("IIA contact details")}
+                        isRequired
+                        rows={2}
+                        placeholder="Name, email and phone number"
+                        hint={missing(c.contact) ? "Enter the contact details" : "How a BioData Admin can reach the Indigenous Information Authority."}
+                        value={c.contact}
+                        onChange={(contact) => set({ contact })}
+                        isInvalid={missing(c.contact)}
+                    />,
+                )}
+                {group("Expectations data restrictions", false, <ExpectationSelect value={c.expectation} onChange={(expectation) => set({ expectation })} hideLabel={inRows} />)}
+                {group("Justification", true, <JustificationField value={c.justification} onChange={(justification) => set({ justification })} showErrors={showErrors} hideLabel={inRows} />)}
+            </>,
         );
     }
 
     if (typeKey === "all") {
         const a = allRecordsOf(value);
         const set = (p: Partial<typeof a>) => patch({ allRecords: { ...a, ...p } });
-        return (
-            <div className="flex flex-col gap-4">
-                <ExpectationSelect value={a.expectation} onChange={(expectation) => set({ expectation })} />
-                <JustificationField value={a.justification} onChange={(justification) => set({ justification })} showErrors={showErrors} />
-            </div>
+        return stack(
+            <>
+                {group("Expectations data restrictions", false, <ExpectationSelect value={a.expectation} onChange={(expectation) => set({ expectation })} hideLabel={inRows} />)}
+                {group("Justification", true, <JustificationField value={a.justification} onChange={(justification) => set({ justification })} showErrors={showErrors} hideLabel={inRows} />)}
+            </>,
         );
     }
 
-    if (typeKey === "species") return <SpeciesRestrictionSection entries={value.species} onChange={(species) => patch({ species })} />;
-    if (typeKey === "locations") return <LocationRestrictionSection entries={value.locations} onChange={(locations) => patch({ locations })} showErrors={showErrors} />;
+    if (typeKey === "species") return group("Species", true, <SpeciesRestrictionSection entries={value.species} onChange={(species) => patch({ species })} />);
+    if (typeKey === "locations") return group("Locations", true, <LocationRestrictionSection entries={value.locations} onChange={(locations) => patch({ locations })} showErrors={showErrors} />);
 
     if (typeKey === "metadata")
-        return (
+        return group(
+            "Concepts",
+            true,
             <div className="flex flex-col gap-4">
                 <ConceptRows rows={value.metadata.concepts} onChange={(concepts) => patch({ metadata: { ...value.metadata, concepts } })} options={PROJECT_METADATA_CONCEPTS} justifyEach />
-            </div>
+            </div>,
         );
 
-    return (
+    return group(
+        "Other restrictions",
+        true,
         <TextArea
-            label="Other Restrictions"
+            {...named("Other restrictions")}
             placeholder="Provide reasons why this restriction is needed to this project..."
             isRequired
             rows={4}
             value={value.otherRestrictions}
             onChange={(v) => patch({ otherRestrictions: v })}
             autoFocus
-        />
+        />,
     );
 }
 

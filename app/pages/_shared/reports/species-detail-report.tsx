@@ -12,6 +12,7 @@ import { ALL_PROJECTS, activeScope, scopeParameters } from "@/app/pages/_shared/
 import { speciesRowsFor, type SpeciesRow } from "@/app/pages/_shared/reports/species-detail-report-data";
 import { DataReport, ReportTiles, SpeciesCell } from "@/app/pages/_shared/reports/report-table";
 import { REPORT_WIDTH as W, emptyColumn, idColumn, numberColumn, textColumn, type ViewColumn } from "@/app/pages/_shared/reports/report-columns";
+import { dayAttribute, dayColumn, optionsAttribute } from "@/app/pages/_shared/reports/admin-report-helpers";
 import { useUserRole } from "@/lib/use-user-role";
 
 // The Species Detail Report (Figma YMproGZfrFB5jUqPHPxMhk frame 1583:31367, columns list 1594:65311): one row per
@@ -28,7 +29,7 @@ import { useUserRole } from "@/lib/use-user-role";
 // Columns the app has no value for (NSL code, Time, Not in quadrat, the tissue and length-method columns, LnkVch #,
 // Source ID, Created date, Introduced species, Past record) are in the table and left empty.
 
-const columns: ViewColumn<SpeciesRow>[] = [
+export const speciesDetailColumns: ViewColumn<SpeciesRow>[] = [
   numberColumn("seq", "Species seq #", W.sm, (r) => r.seq, { sticky: true }),
   textColumn("project", "Projects", W.lg, (r) => r.project),
   textColumn("common", "Species", W.lg, (r) => r.common, { strong: true }),
@@ -83,6 +84,23 @@ const columns: ViewColumn<SpeciesRow>[] = [
   emptyColumn("pastRecord", "Past record", W.sm),
 ];
 
+// Explore's Map and table view (designer, 20 Nov 2026) reads the same rows with its own first columns: Project, Class, Scientific name, Species, NSX code, Occurrence date, Collection
+// method (the project's methodology from Add Project), Institution rego #, then the rest of the report in its order, with the NSL code hidden. Built from the report's own columns, so a label or a cell changes in one place; the
+// Species Detail Report itself is unchanged (its 45 columns are the wireframe's).
+const EXPLORE_FIRST = ["project", "group", "scientific", "common", "nsx", "occurrenceDate", "methodology", "institutionRego"];
+const EXPLORE_COLUMNS: ViewColumn<SpeciesRow>[] = [
+  dayColumn("occurrenceDate", "Occurrence date", W.md, (r) => r.occurrenceDate),
+  textColumn("methodology", "Collection method", W.lg, (r) => r.methodology, { clamp: true }),
+  textColumn("institutionRego", "Institution rego #", W.md, (r) => r.institutionRego),
+];
+const exploreById = new Map([...speciesDetailColumns, ...EXPLORE_COLUMNS].map((c) => [c.id, c]));
+export const exploreSpeciesColumns: ViewColumn<SpeciesRow>[] = [
+  // The first column is the one pinned while the table scrolls sideways.
+  ...EXPLORE_FIRST.map((id) => (id === "project" ? { ...exploreById.get(id)!, sticky: true } : exploreById.get(id)!)),
+  ...speciesDetailColumns.filter((c) => !EXPLORE_FIRST.includes(c.id)).map((c) => (c.sticky ? { ...c, sticky: false } : c)),
+];
+export const EXPLORE_HIDDEN_COLUMNS = ["nsl"];
+
 /** The species groups the wireframe shows as tiles, in its order, named as it names them. The app holds five of them. */
 const GROUP_TILES: { group: SpeciesGroup; label: string }[] = [
   { group: "Plant", label: "Plants" },
@@ -92,8 +110,32 @@ const GROUP_TILES: { group: SpeciesGroup; label: string }[] = [
   { group: "Amphibian", label: "Amphibians" },
 ];
 
-const rowId = (r: SpeciesRow) => r.id;
-const searchText = (r: SpeciesRow) => [r.common, r.scientific, r.nsx, r.project, r.legacy, r.voucherId];
+export const speciesRowId = (r: SpeciesRow) => r.id;
+export const speciesSearchText = (r: SpeciesRow) => [r.common, r.scientific, r.nsx, r.project, r.legacy, r.voucherId];
+
+/** The report's Filter attributes, read from its rows: shared with Explore's Map and table view, so the two filter the same way. */
+export function speciesDetailAttributes(allRows: SpeciesRow[]): Attribute<SpeciesRow>[] {
+  const one = (id: string, label: string, get: (r: SpeciesRow) => string): Attribute<SpeciesRow>[] => {
+    const options = optionsFromValues(allRows.map(get));
+    return options.length > 0 ? [{ id, kind: "options", label, options, get }] : [];
+  };
+  return [
+    ...one("group", "Class", (r) => r.group),
+    ...one("status", "Species status", (r) => r.status),
+    ...one("dateAccuracy", "Date accuracy", (r) => r.dateAccuracy),
+    ...one("sex", "Sex", (r) => r.sex),
+    ...one("activity", "Activity", (r) => r.activity),
+  ];
+}
+
+/** Explore's table: the report's attributes, then the occurrence date and a searchable scientific name. */
+export function exploreSpeciesAttributes(allRows: SpeciesRow[]): Attribute<SpeciesRow>[] {
+  return [
+    ...speciesDetailAttributes(allRows),
+    dayAttribute<SpeciesRow>("occurrenceDate", "Occurrence date", (r) => r.occurrenceDate),
+    ...optionsAttribute("scientific", "Scientific name", allRows, (r) => r.scientific, { searchable: true }),
+  ];
+}
 
 export function SpeciesDetailReport() {
   const role = useUserRole();
@@ -107,19 +149,7 @@ export function SpeciesDetailReport() {
   const rows = useMemo(() => (active === ALL_PROJECTS ? allRows : allRows.filter((r) => r.projectId === active)), [allRows, active]);
   const counts = useMemo(() => sumCounts(bundles.filter((b) => active === ALL_PROJECTS || b.project.id === active).map((b) => countKinds(b.seed))), [bundles, active]);
 
-  const attributes = useMemo(() => {
-    const one = (id: string, label: string, get: (r: SpeciesRow) => string): Attribute<SpeciesRow>[] => {
-      const options = optionsFromValues(allRows.map(get));
-      return options.length > 0 ? [{ id, kind: "options", label, options, get }] : [];
-    };
-    return [
-      ...one("group", "Class", (r) => r.group),
-      ...one("status", "Species status", (r) => r.status),
-      ...one("dateAccuracy", "Date accuracy", (r) => r.dateAccuracy),
-      ...one("sex", "Sex", (r) => r.sex),
-      ...one("activity", "Activity", (r) => r.activity),
-    ];
-  }, [allRows]);
+  const attributes = useMemo(() => speciesDetailAttributes(allRows), [allRows]);
 
   const groupTiles = GROUP_TILES.filter((t) => allRows.some((r) => r.group === t.group)).map((t) => ({ label: t.label, icon: SPECIES_GROUP_ICON[t.group], value: rows.filter((r) => r.group === t.group).length }));
 
@@ -135,10 +165,10 @@ export function SpeciesDetailReport() {
       ]}
       icon={Feather}
       rows={rows}
-      rowId={rowId}
-      columns={columns}
+      rowId={speciesRowId}
+      columns={speciesDetailColumns}
       attributes={attributes}
-      searchText={searchText}
+      searchText={speciesSearchText}
       searchLabel="Search the report"
       searchPlaceholder="Search by species, NSX code, project or sighting"
       tableLabel="Species records, one row each"

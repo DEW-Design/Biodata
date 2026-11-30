@@ -27,7 +27,7 @@ import {
   type SearchOccurrence,
   type SpeciesGroup,
 } from "./search-data";
-import { SPECIES_GROUP_COLOR } from "./species-group-icons";
+import { LIFE_FORM_COLOR, lifeFormOf } from "./species-group-icons";
 
 // The record-detail sidebar shown when a user clicks a Project/Event/Occurrence/Observation row
 // on the map search results page - built directly from the Figma "Details Container" frames
@@ -242,13 +242,28 @@ function RestrictedLocationDetails({ blockKm }: { blockKm: number }) {
  *  coordinate table (the same format everywhere: Projects, Events, Occurrences, Observations),
  *  then the remaining location fields. A restricted (Level 2) record shows a block and no
  *  coordinates instead (`restrictedKm`). */
+/** The coordinates on the left and the map on the right (the designer, 20 Nov 2026: "coordinates on the left and map on the right", as the project page's record panel has them); where the
+ *  section is narrow the map goes above, as it did. */
+function LocationDetailsAndMap({ details, map }: { details: ReactNode; map: ReactNode }) {
+  return (
+    <div className="@container">
+      <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <div className="min-w-0">{details}</div>
+        <div className="order-first min-w-0 @3xl:order-last">{map}</div>
+      </div>
+    </div>
+  );
+}
+
 function LocationInformationSection({ lat, lon, restrictedKm, group }: { lat: number; lon: number; restrictedKm?: number | null; group?: SpeciesGroup }) {
   if (restrictedKm) {
     const block = generalisedBlock(lat, lon, restrictedKm);
     return (
       <div className="flex flex-col gap-4">
-        <RestrictedLocationMapPreview block={block} blockKm={restrictedKm} color={group ? SPECIES_GROUP_COLOR[group] : undefined} />
-        <Field label="Location Details" value={<RestrictedLocationDetails blockKm={restrictedKm} />} />
+        <LocationDetailsAndMap
+          details={<Field label="Location Details" value={<RestrictedLocationDetails blockKm={restrictedKm} />} />}
+          map={<RestrictedLocationMapPreview block={block} blockKm={restrictedKm} color={group ? LIFE_FORM_COLOR[lifeFormOf(group)] : undefined} />}
+        />
         <PlaceholderFields
           labels={["IBRA Region", "IBRA Sub Region", "Location Method", "Datum", "Reliability", "Sample Site Dimensions", "Location Comment"]}
         />
@@ -257,8 +272,7 @@ function LocationInformationSection({ lat, lon, restrictedKm, group }: { lat: nu
   }
   return (
     <div className="flex flex-col gap-4">
-      <LocationMapPreview lat={lat} lon={lon} />
-      <Field label="Location Details" value={<LocationDetailsTable lat={lat} lon={lon} />} />
+      <LocationDetailsAndMap details={<Field label="Location Details" value={<LocationDetailsTable lat={lat} lon={lon} />} />} map={<LocationMapPreview lat={lat} lon={lon} />} />
       <PlaceholderFields
         labels={["IBRA Region", "IBRA Sub Region", "Location Method", "Datum", "Reliability", "Sample Site Dimensions", "Location Comment"]}
       />
@@ -472,7 +486,7 @@ function buildEventSections(event: SearchEvent): AccordionItemType[] {
 }
 
 // ── Occurrence Individual/Population (nodes 220:50890/220:51320) - identical shape except
-//    Individual carries an extra "Voucher" accordion Population doesn't. ──
+//    Individual carries a full "Voucher" accordion, and Population only its Institution Rego # (designer, 20 Nov 2026). ──
 
 function occurrenceDetailsFields(o: SearchOccurrence): { label: string; value: ReactNode }[] {
   return [
@@ -484,6 +498,8 @@ function occurrenceDetailsFields(o: SearchOccurrence): { label: string; value: R
     { label: "Taxonomic Type", value: DASH },
     { label: "NSX Code & Species", value: o.species },
     { label: "Occurrence Status", value: o.status },
+    { label: "Detection Method", value: DASH },
+    { label: "Evidence of Presence", value: DASH },
     { label: "Occurrence Comment", value: DASH },
   ];
 }
@@ -506,6 +522,8 @@ function buildOccurrenceSections(o: SearchOccurrence, role: UserRole): Accordion
   ];
   if (o.type === "Individual") {
     sections.push({ id: "voucher", title: "Voucher", content: <VoucherSection /> });
+  } else if (o.type === "Population") {
+    sections.push({ id: "voucher", title: "Voucher", content: <PlaceholderFields labels={["Institution Rego #"]} /> });
   }
   sections.push({ id: "location", title: "Location Information", content: <LocationInformationSection lat={o.lat} lon={o.lon} restrictedKm={generalisedKm(o, role)} group={o.group} /> });
   sections.push({ id: "custom", title: "Custom Property", content: <CustomPropertySection /> });
@@ -522,7 +540,6 @@ function buildOccurrenceSections(o: SearchOccurrence, role: UserRole): Accordion
 const INDIVIDUAL_SPECIES_FIELDS = [
   "Line",
   "Life Form & Desc",
-  "Collection Method & Desc",
   "Strata & Desc",
   "Macro Habitat & Desc",
   "Micro Habitat & Desc",
@@ -548,7 +565,6 @@ const POPULATION_SPECIES_FIELDS = [
   "Line",
   "Is Annual Herb ?",
   "Life Form & Desc",
-  "Collection Method & Desc",
   "Strata & Desc",
   "Macro Habitat & Desc",
   "Micro Habitat & Desc",
@@ -560,7 +576,7 @@ const POPULATION_SPECIES_FIELDS = [
   "Planted/Released",
 ];
 
-const LANDSCAPE_CONTEXT_BASE_FIELDS = ["Landscape Context Score", "IBRA Association", "IBRA subregion", "Vegetation cover", "Block shape", "Number of Landform Features within Block"];
+// Landscape context scores are a Block event's only (designer, 9 Nov 2026), so no observation here carries them.
 
 function observationDetailsFields(o: SearchObservation): { label: string; value: ReactNode }[] {
   const fields: { label: string; value: ReactNode }[] = [
@@ -630,22 +646,12 @@ function buildObservationSections(o: SearchObservation, role: UserRole): Accordi
           />
         ),
       },
-      { id: "landscape-context", title: "Landscape Context Scores", content: <PlaceholderFields labels={LANDSCAPE_CONTEXT_BASE_FIELDS} /> },
       { id: "environmental", title: "Environmental Conditions", content: <PlaceholderFields labels={["Air Temperature - Max", "Air Temperature - Min"]} /> },
     );
   }
 
   if (o.type === "Community") {
     sections.push(
-      {
-        id: "landscape-context",
-        title: "Landscape Context Scores",
-        content: (
-          <PlaceholderFields
-            labels={[...LANDSCAPE_CONTEXT_BASE_FIELDS, "Native veg. remaining", "Native veg. protected", "Wetland / riparian", "Does the block contain a wetland feature ?"]}
-          />
-        ),
-      },
       {
         id: "overstorey",
         title: "Overstorey Measurements",

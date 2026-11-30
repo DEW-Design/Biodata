@@ -22,12 +22,12 @@
 // button, or a double-click on a tree item or a table row).
 
 import {
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
+  type Ref,
   type MouseEvent,
-  type PointerEvent,
 } from "react";
 import {
   ToggleButton,
@@ -47,6 +47,7 @@ import { ToolbarSearch } from "@/app/pages/_shared/toolbar-search";
 import { Table, TableCard } from "@/components/application/table/table";
 import { TreeView } from "@/components/application/tree-view/tree-view";
 import { cx } from "@/utils/cx";
+import { SplitHandle } from "@/components/custom/split-handle/split-handle";
 import { segmentClass, segmentTrayClass } from "./segmented";
 import {
   KIND_COLOR,
@@ -67,7 +68,7 @@ import { useFlagCounts } from "./review-view";
 import { type FilterSection, type FilterSelection, useSelectionFilter } from "@/app/pages/_shared/list-filter";
 import { AttributeFilterChips } from "@/app/pages/_shared/attribute-filter";
 import { FilterMenu } from "@/app/pages/_shared/filter-menu";
-import { SAMPLING_TYPES, childOptions, createRecord, type ChildOption } from "./record-rules";
+import { SAMPLING_TYPES, childOptions, createRecord, duplicateRecord, occurrenceStart, type ChildOption } from "./record-rules";
 
 export type KindFilter = "all" | RecordKind;
 
@@ -134,7 +135,14 @@ function FlagMarker({ count }: { count: number }) {
   );
 }
 
+/** What the page can ask of the records view from outside it (the header's Add menu, CONTRACTS 3.5). */
+export interface RecordsExplorerHandle {
+  /** Starts a new record directly under the project, as the toolbar's own "Add record" does. */
+  add: (option: ChildOption) => void;
+}
+
 export function RecordsExplorer({
+  ref,
   selectedId,
   onSelect,
   filter,
@@ -143,6 +151,7 @@ export function RecordsExplorer({
   onViewChange,
   focusField,
 }: {
+  ref?: Ref<RecordsExplorerHandle>;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   filter: FilterSelection;
@@ -192,6 +201,9 @@ export function RecordsExplorer({
     wasEditing.current = editing;
   };
   const [creating, setCreating] = useState<SurveyRecord | null>(null);
+  // Option 2 of adding an occurrence (Prototype tools bar): under an event the new occurrence inherits Temporal details, Observers and Location
+  // information from it and opens with those cards folded (`addFolds`); option 1 is as it was. Only an occurrence under an event is affected.
+  const [addFolds, setAddFolds] = useState<string[] | undefined>(undefined);
   // Adding opens the new record full screen, every card in edit mode (the same look as editing),
   // and like edit it returns to where it started: the side panel, or the full view.
   const startAdd = (
@@ -199,15 +211,24 @@ export function RecordsExplorer({
     option: ChildOption,
     origin: "panel" | "full" | "empty" = "panel",
   ) => {
-    const record = createRecord({
-      kind: option.kind,
-      type: option.type,
-      parent,
-      name: "",
-      date: new Date().toISOString().slice(0, 10),
-      recordedBy: "Olivia Wyatt",
-      records,
-    });
+    // A record's "Duplicate" starts from a copy of that record (`copyOf` sets `duplicateOf`); any other option starts blank.
+    const source = option.duplicateOf ? records.find((r) => r.id === option.duplicateOf) : undefined;
+    const blank = source
+      ? duplicateRecord({ source, parent, recordedBy: "Olivia Wyatt", records })
+      : createRecord({
+          kind: option.kind,
+          type: option.type,
+          parent,
+          name: "",
+          date: new Date().toISOString().slice(0, 10),
+          recordedBy: "Olivia Wyatt",
+          records,
+        });
+    // Adding an occurrence under an event inherits its Temporal details, Observers and Location (the designer chose this way for the edition, 25 Nov 2026).
+    const inherits = !source && option.kind === "occurrence";
+    const start = inherits ? occurrenceStart(blank, recordById) : null;
+    const record = start?.record ?? blank;
+    setAddFolds(start?.folded.length ? start.folded : undefined);
     if (origin === "panel") {
       setPanelEdit({ for: selectedId, creating: record });
       bringToTop();
@@ -217,6 +238,7 @@ export function RecordsExplorer({
     fromPanel.current = origin === "empty";
     setFullscreen("edit");
   };
+  useImperativeHandle(ref, () => ({ add: (option) => startAdd(null, option, "empty") }));
   const closeFullscreen = () => {
     fromPanel.current = false;
     wasEditing.current = false;
@@ -241,32 +263,27 @@ export function RecordsExplorer({
     const px = Math.min(Math.max((pct / 100) * total, 280), total - 376);
     return Math.round((px / total) * 1000) / 10;
   };
-  const onHandleDown = (e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+  // The handle (components/custom/split-handle) owns the gesture; this owns the sizes.
+  const onHandleMove = ({ x }: { x: number; y: number }) => {
     const box = rowRef.current?.getBoundingClientRect();
     const left = box?.left ?? 0;
     const right = box?.right ?? window.innerWidth;
-    const move = (ev: globalThis.PointerEvent) =>
-      view === "tree"
-        ? setTreePct(clampPct(((ev.clientX - left - 8) / rowTotal()) * 100))
-        : setPanelWidth(clampWidth(right - ev.clientX - 8));
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    if (view === "tree") setTreePct(clampPct(((x - left - 8) / rowTotal()) * 100));
+    else setPanelWidth(clampWidth(right - x - 8));
   };
-  const onHandleKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-    if (!step) return;
+  const onHandleStep = (step: -1 | 1) => {
     if (view === "tree") setTreePct((p) => clampPct(p + step * 2));
     else setPanelWidth((w) => clampWidth(w - step * 24));
   };
-  const [expanded, setExpanded] = useState<Set<Key>>(
-    () => new Set([PROJECT_NODE, ...ALL_PARENT_IDS]),
-  );
+  // The tree opens at the first level only: the project and its direct children (designer, 11 Nov 2026). The person
+  // expands the rest. A record already selected (a link from elsewhere) also has its parents opened, so it is visible.
+  const [expanded, setExpanded] = useState<Set<Key>>(() => {
+    const initial = recordById(selectedId);
+    return new Set([
+      PROJECT_NODE,
+      ...(initial ? ancestorsOf(initial).map((a) => a.id) : []),
+    ]);
+  });
   const [sort, setSort] = useState<SortDescriptor>({
     column: "code",
     direction: "ascending",
@@ -431,6 +448,7 @@ export function RecordsExplorer({
         key={creating.id}
         record={creating}
         isNew
+        foldedInEdit={addFolds}
         onSelect={() => {}}
         onAdd={() => {}}
         onExit={closeFullscreen}
@@ -476,8 +494,8 @@ export function RecordsExplorer({
   );
 
   // A project with no records yet (a project just created): one empty state in place of the toolbar, the tree and the
-  // panel, with the two ways to start: upload a dataset, or add a record (the project's own "Add inside" menu, grouped as
-  // Events, Occurrences and Observations).
+  // panel, with the two ways to start: upload a dataset (the primary button) or add records (secondary; the project's own "Add inside" menu,
+  // grouped as Events, Occurrences and Observations). The designer, 20 Nov 2026: Upload a dataset is primary and Add records secondary.
   if (records.length === 0)
     return (
       <div className="flex min-h-[560px] flex-col rounded-xl border border-secondary bg-primary">
@@ -490,14 +508,14 @@ export function RecordsExplorer({
               : "Records appear here once a dataset is uploaded to this project."
           }
         >
-          <UploadDatasetButton projectId={meta.id} color={canEdit ? "secondary" : "primary"} size="md" />
+          <UploadDatasetButton projectId={meta.id} label="Upload a dataset" color="primary" size="md" />
           {canEdit && (
             <AddRecordMenu
               options={childOptions(null, [])}
               onAdd={(o) => startAdd(null, o, "empty")}
-              label="Add record"
+              label="Add records"
               size="md"
-              color="primary"
+              color="secondary"
             />
           )}
         </ListEmptyState>
@@ -596,6 +614,7 @@ export function RecordsExplorer({
                 <TreeView
                   aria-label="Project records"
                   showConnectors
+                  chevronHover
                   size="md"
                   selectionMode="none"
                   expandedKeys={
@@ -754,22 +773,14 @@ export function RecordsExplorer({
           )}
         </div>
 
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize the list and the details panel"
-          aria-valuenow={view === "tree" ? treePct : panelWidth}
-          tabIndex={0}
-          onPointerDown={onHandleDown}
-          onKeyDown={onHandleKey}
-          onDoubleClick={() =>
-            view === "tree" ? setTreePct(TREE_PCT) : setPanelWidth(440)
-          }
-          title="Drag to resize. Double-click to reset."
-          className="group flex w-[16px] shrink-0 cursor-col-resize touch-none items-center justify-center outline-focus-ring focus-visible:outline-2"
-        >
-          <span className="h-12 w-1 rounded-full bg-[var(--ui-border-primary)] transition-colors group-hover:bg-[var(--color-brand-500)] group-focus-visible:bg-[var(--color-brand-500)]" />
-        </div>
+        <SplitHandle
+          orientation="vertical"
+          label="Resize the list and the details panel"
+          value={view === "tree" ? treePct : panelWidth}
+          onMove={onHandleMove}
+          onStep={onHandleStep}
+          onReset={() => (view === "tree" ? setTreePct(TREE_PCT) : setPanelWidth(440))}
+        />
 
         <aside
           key={selectedId ?? "project"}
@@ -787,6 +798,7 @@ export function RecordsExplorer({
                 variant="panel"
                 record={panelEdit.creating ?? selected!}
                 isNew={!!panelEdit.creating}
+                foldedInEdit={panelEdit.creating ? addFolds : undefined}
                 initialEdit={panelEdit.target}
                 onSelect={onSelect}
                 onAdd={(parent, o) => startAdd(parent, o, "panel")}

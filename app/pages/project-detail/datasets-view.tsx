@@ -31,7 +31,6 @@ import { HeroMeta, RecordBackLink, RecordHero, RecordRow } from "@/app/pages/_sh
 import { RecordActionBar, type RecordAction } from "@/app/pages/_shared/record-action-bar";
 import { formatShortDate } from "@/app/pages/_shared/dla/dla-data";
 import {
-  classificationLabel,
   datasetStatusFor,
   subjectOf,
   datasetStatusMeta,
@@ -43,82 +42,22 @@ import {
   type DatasetStatus,
 } from "@/app/pages/_shared/dataset-upload/dataset-data";
 import { approveDataset, restartIngestion, useDatasetApprovals, useDatasets } from "@/app/pages/_shared/dataset-upload/dataset-store";
+import { SAMPLE_DATASETS, SAMPLE_DATASET_IDS } from "@/app/pages/_shared/dataset-upload/sample-datasets";
 import { TOTAL_MS, viewAt, type RunView } from "@/app/pages/_shared/dataset-upload/ingestion";
 import { IngestionDetail, isSystemFault, placedRows } from "@/app/pages/_shared/dataset-upload/ingestion-views";
 import { AuditLog, milestones } from "@/app/pages/_shared/audit-log";
 import { AuditFeed } from "@/app/pages/_shared/audit-feed";
 import { BreadcrumbSwitcher } from "@/app/pages/_shared/breadcrumb-switcher";
 import { useFeatureAccess } from "@/lib/use-feature-access";
+import { useCanOpen } from "@/lib/use-can-open";
 import { uploadPath } from "@/app/pages/_shared/project-routes";
 import { useRoleHref } from "@/lib/use-role-href";
+import { datasetRestrictions, datasetRestrictionKinds } from "@/app/pages/_shared/dataset-upload/project-restrictions";
+import type { RestrictionsState } from "@/app/pages/project-registration/types";
+import { CURRENT_USER_NAME } from "@/app/pages/_shared/agreement-scope";
 import { useEditStore } from "./edit-store";
 
-// The project the sample uploads belong to. Every other project shows only its own uploads.
-const SAMPLE_PROJECT = { id: "adelaide-hills", code: "BD-5039" };
-
-// SAMPLE: three earlier uploads to BD-5039, one per way a run can end (added, partly added, not
-// ingested), uploaded by the placeholder people. Illustrative, like the project records themselves.
-const SAMPLE_DATASETS: Dataset[] = [
-  {
-    id: "DS-2025-00012",
-    projectId: SAMPLE_PROJECT.id,
-    projectCode: SAMPLE_PROJECT.code,
-    files: [{ name: "AHL_spring_survey_2025.xlsx", size: 421_888 }],
-    licence: "ccby",
-    classification: "official",
-    firstNations: "none",
-    status: "approved",
-    uploadedBy: "Phoenix Baker",
-    uploadedAt: "2025-10-18",
-    history: [
-      { status: "file_uploaded", at: "2025-10-18", by: "Phoenix Baker" },
-      { status: "validation_in_progress", at: "2025-10-18", by: "System" },
-      { status: "processing", at: "2025-10-18", by: "System" },
-      { status: "under_review", at: "2025-10-18", by: "System" },
-      { status: "approved", at: "2025-10-24", by: "Maya Dewitt" },
-    ],
-    ingestion: { outcome: "success", startedAt: 0 },
-  },
-  {
-    id: "DS-2025-00018",
-    projectId: SAMPLE_PROJECT.id,
-    projectCode: SAMPLE_PROJECT.code,
-    files: [{ name: "AHL_bandicoot_trapping_Nov2025.xlsx", size: 98_304 }],
-    licence: "ccby",
-    classification: "official_sensitive",
-    firstNations: "none",
-    status: "under_review",
-    uploadedBy: "Lana Steiner",
-    uploadedAt: "2025-11-22",
-    history: [
-      { status: "file_uploaded", at: "2025-11-22", by: "Lana Steiner" },
-      { status: "validation_in_progress", at: "2025-11-22", by: "System" },
-      { status: "processing", at: "2025-11-22", by: "System" },
-      { status: "under_review", at: "2025-11-22", by: "System" },
-    ],
-    ingestion: { outcome: "partial", startedAt: 0 },
-  },
-  {
-    id: "DS-2026-00003",
-    projectId: SAMPLE_PROJECT.id,
-    projectCode: SAMPLE_PROJECT.code,
-    files: [{ name: "AHL_summer_vegetation_2026.xlsx", size: 161_792 }],
-    licence: "cc0",
-    classification: "official",
-    firstNations: "none",
-    status: "validation_failed",
-    uploadedBy: "Olivia Wyatt",
-    uploadedAt: "2026-02-09",
-    history: [
-      { status: "file_uploaded", at: "2026-02-09", by: "Olivia Wyatt" },
-      { status: "validation_in_progress", at: "2026-02-09", by: "System" },
-      { status: "validation_failed", at: "2026-02-09", by: "System" },
-    ],
-    ingestion: { outcome: "fail-model", startedAt: 0 },
-  },
-];
-
-const SAMPLE_IDS = new Set(SAMPLE_DATASETS.map((d) => d.id));
+const SAMPLE_IDS = new Set<string>(SAMPLE_DATASET_IDS);
 
 /** A dataset with its run worked out: where it is now, and its workflow status. */
 export interface DatasetRow {
@@ -146,7 +85,9 @@ function withApproval(row: DatasetRow, approval: { at: string; by: string } | un
 
 /** A project's datasets, newest first: the sample uploads and the ones uploaded in this browser. */
 function datasetsOf(stored: Dataset[], projectId: string): Dataset[] {
-  return [...SAMPLE_DATASETS, ...stored].filter((d) => d.projectId === projectId).sort((a, b) =>
+  // Each id once: a dataset saved in this browser under an id a sample or another upload already has (a store written before ids counted the samples) would otherwise be two rows with one key.
+  const seen = new Set<string>();
+  return [...SAMPLE_DATASETS, ...stored].filter((d) => d.projectId === projectId && !seen.has(d.id) && !!seen.add(d.id)).sort((a, b) =>
     a.uploadedAt === b.uploadedAt ? b.id.localeCompare(a.id) : b.uploadedAt.localeCompare(a.uploadedAt),
   );
 }
@@ -223,7 +164,7 @@ export function DatasetSwitcher({ projectId, currentId, datasetHref, datasetsHre
 }
 
 export function DatasetsTab({ datasetHref }: { datasetHref: (id: string) => string }) {
-  const { meta } = useEditStore();
+  const { meta, project } = useEditStore();
   const rows = useProjectDatasets(meta.id);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -278,12 +219,13 @@ export function DatasetsTab({ datasetHref }: { datasetHref: (id: string) => stri
             <TableCard.Root className="flex max-h-[calc(100dvh-16rem)] min-h-48 flex-col">
               <Table layout="fixed" className="min-w-[1200px]" bodyScrollable aria-label="Datasets">
                 <Table.Header sticky>
-                  <Table.Head id="id" label="Dataset" isRowHeader className="w-[12%]" />
-                  <Table.Head id="file" label="File" className="w-[24%]" />
-                  <Table.Head id="by" label="Uploaded by" className="w-[13%]" />
-                  <Table.Head id="at" label="Uploaded" className="w-[11%]" />
+                  <Table.Head id="id" label="Dataset" isRowHeader className="w-[11%]" />
+                  <Table.Head id="file" label="File" className="w-[20%]" />
+                  <Table.Head id="by" label="Uploaded by" className="w-[12%]" />
+                  <Table.Head id="at" label="Uploaded" className="w-[10%]" />
                   <Table.Head id="added" label="Records added" className="w-[11%]" />
-                  <Table.Head id="status" label="Status" className="w-[29%]" />
+                  <Table.Head id="status" label="Status" className="w-[16%]" />
+                  <Table.Head id="restrictions" label="Restrictions" className="w-[20%]" />
                 </Table.Header>
                 <Table.Body items={paged.map((r) => ({ ...r, id: r.dataset.id }))}>
                   {(r) => (
@@ -308,6 +250,13 @@ export function DatasetsTab({ datasetHref }: { datasetHref: (id: string) => stri
                       </Table.Cell>
                       <Table.Cell>
                         <StatusBadge status={r.status} />
+                      </Table.Cell>
+                      <Table.Cell>
+                        {/* What the dataset is under: its project's restrictions, inherited, and its own (the designer, 1 Dec 2026). */}
+                        {(() => {
+                          const kinds = datasetRestrictionKinds(r.dataset, project.restrictions);
+                          return <span className={kinds.length ? "text-sm text-secondary" : "text-sm text-tertiary"}>{kinds.length ? kinds.join(", ") : "None"}</span>;
+                        })()}
                       </Table.Cell>
                     </Table.Row>
                   )}
@@ -334,19 +283,60 @@ export function DatasetsTab({ datasetHref }: { datasetHref: (id: string) => stri
 
 /** One dataset's own page, opened from the tab's rows (`?view=datasets&dataset=<id>`); its Back link returns to the tab. */
 export function DatasetScreen({ datasetId, datasetsHref, recordsHref }: { datasetId: string; datasetsHref: string; recordsHref: string }) {
-  const { meta } = useEditStore();
+  const { meta, project } = useEditStore();
   const rows = useProjectDatasets(meta.id);
   const row = rows.find((r) => r.dataset.id === datasetId);
-  return <DatasetDetail row={row ?? null} datasetId={datasetId} backHref={datasetsHref} recordsHref={recordsHref} />;
+  return <DatasetDetail row={row ?? null} datasetId={datasetId} backHref={datasetsHref} recordsHref={recordsHref} projectRestrictions={project.restrictions} />;
+}
+
+/** The restrictions a dataset is under, on its page (the designer, 1 Dec 2026): a dataset inherits every restriction of its project, and may have its own; its own never roll up to the project. The kind on the left and what it says on the right,
+ *  as the upload form shows them, each marked with where it comes from. */
+function DatasetRestrictionsCard({ dataset, project }: { dataset: Dataset; project: RestrictionsState }) {
+  const { inherited, own } = datasetRestrictions(dataset, project);
+  const none = inherited.length === 0 && own.length === 0;
+  return (
+    <section aria-labelledby="dataset-restrictions" className="mt-6 flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 id="dataset-restrictions" className="text-sm font-semibold text-primary">
+          Dataset restrictions
+        </h3>
+        <p className="text-sm text-balance text-tertiary">A dataset takes on its project&apos;s restrictions. Any set on the dataset itself stay with it and never change the project&apos;s.</p>
+      </div>
+      <div className="overflow-hidden rounded-lg border border-secondary bg-primary">
+        {none && <RecordRow label="Restrictions">No sensitivities or restrictions: everything in this dataset is openly available to every BioData SA user.</RecordRow>}
+        {inherited.map((l, i) => (
+          <RecordRow key={`project-${i}-${l.label}`} label={l.label}>
+            <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <span className="text-balance">{l.value || "Not provided"}</span>
+              <Badge size="sm" color="gray">
+                From the project
+              </Badge>
+            </span>
+          </RecordRow>
+        ))}
+        {own.map((l, i) => (
+          <RecordRow key={`own-${i}-${l.label}`} label={l.label}>
+            <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+              <span className="text-balance">{l.value || "Not provided"}</span>
+              <Badge size="sm" color="brand">
+                This dataset only
+              </Badge>
+            </span>
+          </RecordRow>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 // ── One dataset ──
 
-function DatasetDetail({ row, datasetId, backHref, recordsHref }: { row: DatasetRow | null; datasetId: string; backHref: string; recordsHref: string }) {
+function DatasetDetail({ row, datasetId, backHref, recordsHref, projectRestrictions }: { row: DatasetRow | null; datasetId: string; backHref: string; recordsHref: string; projectRestrictions: RestrictionsState }) {
   const [tab, setTab] = useState<string | number>("overview");
   const router = useRouter();
   const roleHref = useRoleHref();
   const canReview = useFeatureAccess("datasetReview");
+  const canOpen = useCanOpen();
   if (!row) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -359,19 +349,24 @@ function DatasetDetail({ row, datasetId, backHref, recordsHref }: { row: Dataset
     );
   }
   const { dataset: d, view, status } = row;
+  // Moves the signed-in person made on a dataset uploaded in this browser are marked "(You)"; a sample dataset's history is read from the sample data, where an "Olivia Wyatt" may be another person.
+  const history = d.history.map((e) => ({ ...e, mine: !SAMPLE_IDS.has(d.id) && e.by === CURRENT_USER_NAME }));
 
   // The next step sits in the card, as on every record page (4.6 item 2), and not inside the Validation tab: a reviewer approves a dataset
   // that is under review, and the uploader fixes one that did not go in (the same step the run's own problems used to offer).
   const problem = !!view && view.done && (view.failed || view.partial);
+  // A role that cannot open the upload page or Reports is not offered the step that goes there (3.15).
   const fix: RecordAction | undefined = !view || !problem
     ? undefined
     : isSystemFault(view)
       ? { id: "retry", label: "Try again", icon: RefreshCcw01, onPress: () => retry(d.id) }
-      : { id: "upload", label: "Upload a corrected file", icon: Upload01, onPress: () => router.push(roleHref(uploadPath(d.projectId))) };
+      : canOpen(uploadPath(d.projectId))
+        ? { id: "upload", label: "Upload a corrected file", icon: Upload01, onPress: () => router.push(roleHref(uploadPath(d.projectId))) }
+        : undefined;
   const approve: RecordAction | undefined = canReview && status === "under_review"
     ? { id: "approve", label: "Approve", icon: CheckCircle, onPress: () => approveDataset(d.id) }
     : undefined;
-  const reports: RecordAction | undefined = problem
+  const reports: RecordAction | undefined = problem && canOpen("/pages/reports/data-ingestion")
     ? { id: "reports", label: "View in Reports", icon: BarChart01, onPress: () => router.push(roleHref(`/pages/reports/data-ingestion?q=${d.id}`)) }
     : undefined;
   const menu = [approve ? fix : undefined, reports].filter((a): a is RecordAction => !!a);
@@ -404,9 +399,18 @@ function DatasetDetail({ row, datasetId, backHref, recordsHref }: { row: Dataset
           <div className="rounded-lg border border-secondary">
             <RecordRow label={d.files.length > 1 ? "Files" : "File"}>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                {d.files.map((f) => (
-                  <li key={f.name}>
-                    {f.name}<span className="text-tertiary">, {formatFileSize(f.size)}</span>
+                {d.files.map((f, i) => (
+                  <li key={`${i}-${f.name}`} className="flex flex-col gap-0.5">
+                    <span>
+                      {f.name}
+                      <span className="text-tertiary">, {formatFileSize(f.size)}</span>
+                    </span>
+                    {/* What was tagged to this file: its methodology, permit number and URI or DOI (each file has its own). */}
+                    {[f.methodology && `Methodology: ${f.methodology}`, f.permitNumber && `Permit number: ${f.permitNumber}`, f.uriDoi && `URI / DOI: ${f.uriDoi}`].filter(Boolean).map((line, j) => (
+                      <span key={`${j}-${String(line)}`} className="text-sm text-tertiary">
+                        {line}
+                      </span>
+                    ))}
                   </li>
                 ))}
               </ul>
@@ -423,10 +427,12 @@ function DatasetDetail({ row, datasetId, backHref, recordsHref }: { row: Dataset
               </span>
             </RecordRow>
             <RecordRow label="Data licence">{licenceLabel(d.licence)}</RecordRow>
-            <RecordRow label="Security classification">{classificationLabel(d.classification)}</RecordRow>
             <RecordRow label="First Nations consideration">{firstNationsLabel(d.firstNations)}</RecordRow>
-            {d.iiaReference && <RecordRow label="IIA reference">{d.iiaReference}</RecordRow>}
+            {d.iiaReference && <RecordRow label="Indigenous Information Authority (IIA) name or reference">{d.iiaReference}</RecordRow>}
+            {d.permitNumber && <RecordRow label="Permit number">{d.permitNumber}</RecordRow>}
+            {d.uriDoi && <RecordRow label="URI / DOI number">{d.uriDoi}</RecordRow>}
           </div>
+          <DatasetRestrictionsCard dataset={d} project={projectRestrictions} />
         </TabPanel>
 
         <TabPanel id="validation" className="p-6">
@@ -444,8 +450,8 @@ function DatasetDetail({ row, datasetId, backHref, recordsHref }: { row: Dataset
         </TabPanel>
 
         <TabPanel id="history" className="p-6">
-          <AuditLog id={d.id} idLabel="Dataset ID" items={milestones(d.history, { label: "Approved", is: (e) => e.status === "approved" || e.status === "auto_approved" })} changeCount={d.history.length}>
-            <AuditFeed events={d.history} statusMeta={datasetStatusMeta} noun="dataset" />
+          <AuditLog id={d.id} idLabel="Dataset ID" items={milestones(history, { label: "Approved", is: (e) => e.status === "approved" || e.status === "auto_approved" })}>
+            <AuditFeed events={history} statusMeta={datasetStatusMeta} noun="dataset" />
           </AuditLog>
         </TabPanel>
       </Tabs>

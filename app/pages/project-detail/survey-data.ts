@@ -2,11 +2,11 @@
 // (project-seed.ts). Every other project's records are built from Explore's data instead.
 //
 // One project, Adelaide Hills Bushland Survey (BD-5039), modelled the way a Darwin Core user reads a
-// survey: Events nest under the Site (Site > Visit, and Site > sampling event; a Visit holds no events), Occurrences sit under the sampling event that
+// survey: Events nest under the Site (Site > Visit, and Site > sampling event), and any event may hold any other event (record-rules.ts), Occurrences sit under the sampling event that
 // recorded them, and Observations hold the measurements (MeasurementOrFact) taken for an Occurrence,
 // or, for Non-biotic and Community observations, taken directly at a sampling event.
 //
-// Every event type (Site, Visit, Transect, Quadrat, Block, Ramble, Trap, Custom event), both
+// Every event type (Site, Visit, Transect, Quadrat, Block, Ramble, Trap, Custom event; Opportune and Point intercept can be added but are not in the seed), both
 // occurrence types (Individual, Population) and all four observation types (Individual, Population,
 // Non-biotic, Community) appear at least once, per direct request. Species are real South
 // Australian natives already used elsewhere in this build; people are the placeholder cast
@@ -20,8 +20,10 @@
 import type { Artefact } from "@/app/pages/_shared/artefact-lightbox";
 import type { GeoExtentValue } from "@/app/pages/project-registration/types";
 import type { SpeciesGroup } from "@/app/pages/_shared/map-search/search-data";
-import { NSX_SPECIES, ibraFor, type FieldType, type TrapEntry } from "./field-schema";
-import { FACTORS_FOR, type FactorId, type LandscapeInputs } from "./landscape";
+import { NSX_SPECIES, formatVoucher, ibraFor, type FieldType, type TrapEntry } from "./field-schema";
+import type { LandscapeInputs } from "./landscape";
+import type { VegetationInputs } from "./site-scores/vegetation-condition";
+import type { ConservationSheet } from "./site-scores/scoresheet";
 
 // The event skeleton (code, name, parent), declared first because the record builders below read it
 // while the full records are being assembled.
@@ -39,7 +41,7 @@ const RAW_EVENTS: Record<string, { id: string; code: string; name: string; paren
 };
 
 export type RecordKind = "event" | "occurrence" | "observation";
-export type SurveyEventType = "Site" | "Visit" | "Transect" | "Quadrat" | "Block" | "Ramble" | "Trap" | "Custom event";
+export type SurveyEventType = "Site" | "Visit" | "Transect" | "Quadrat" | "Block" | "Ramble" | "Trap" | "Opportune" | "Point intercept" | "Custom event";
 export type SurveyOccurrenceType = "Individual" | "Population";
 export type SurveyObservationType = "Individual" | "Population" | "Non-biotic" | "Community";
 
@@ -52,6 +54,10 @@ export interface MetaRow {
   type?: FieldType;
   /** A code table's columns, when they differ from its label (field-options.ts CODE_TABLES). */
   table?: string;
+  /** A concept a record may have but never needs, even when its label is a required one elsewhere ("Start date" on a Site): it is not locked on in Manage concepts. */
+  optional?: boolean;
+  /** A concept the record cannot be saved without, and that stays on the form: "Location comment" on an Opportune and a Point intercept (the business's frames). */
+  required?: boolean;
 }
 
 /** One overstorey reading (a tree or stem measured). */
@@ -79,10 +85,24 @@ export interface MetaSection {
   withMap?: boolean;
   /** A trap's trap types, each with its Effort and Specs lines (field-schema.ts). */
   trapEffort?: TrapEntry[];
-  /** Landscape context scores: which factors this record scores, and what was entered (landscape.ts). */
-  landscape?: { factors: FactorId[]; inputs: LandscapeInputs };
+  /** Landscape context scores, a Block event's only (landscape.ts): what was typed; the rest is worked out from the location. */
+  landscape?: { inputs: LandscapeInputs };
   /** Overstorey measurements (Community). */
   overstorey?: OverstoreyData;
+  /** A site's scores (DEW's Bushland Assessment scoresheet), its last section (site-scores-section.tsx). */
+  siteScores?: SiteScoresData;
+}
+
+/**
+ * What a site's scores are worked out from. The vegetation condition sheet's entries and the BCM region (a weed's threat rating
+ * is looked up by it); the conservation significance sheet's entries. Not here, because they are worked out from other records:
+ * the species counts (the site's own occurrences and observations, site-scores-section.tsx) and the landscape context score (the
+ * Block event in the site, landscape.ts).
+ */
+export interface SiteScoresData {
+  vegetation: VegetationInputs;
+  region: string;
+  conservation: ConservationSheet;
 }
 
 export interface SurveyRecord {
@@ -109,6 +129,10 @@ export interface SurveyRecord {
   blockKm?: number;
   /** Where the record is, as chosen in the location picker (shapefile, drawn shape, list or coordinates). */
   location?: GeoExtentValue;
+  /** An occurrence added under an event: the section ids (Temporal details, Observers, Location information) whose values are the parent
+   *  event's, read from it when the record is shown and never stored on the occurrence (record-rules.ts `resolveInherited`). Present, even
+   *  empty, once the record has been through that flow; absent on every other record, which holds all its own values. */
+  inherits?: string[];
   sections: MetaSection[];
 }
 
@@ -121,6 +145,8 @@ export const TYPE_DESCRIPTIONS: Record<string, string> = {
   Block: "A bounded area searched for a set time",
   Ramble: "An unstructured, opportunistic area search",
   Trap: "A trap or trap line left open for a period",
+  // The business's own wording (10 Nov 2026): "Opportune (one-time visits, e.g., road kill)". Point intercept came with a name and no description, so it has none (0.3).
+  Opportune: "A one-time visit, for example a road kill",
   "Custom event": "Any other sampling method",
   "Occurrence:Individual": "One organism, recorded on its own",
   "Occurrence:Population": "A group of the same species, counted or estimated",
@@ -167,6 +193,7 @@ function site(o: {
   dimensions: string;
   locationComment: string;
   photopoint: { present: string; disc: string; direction: string };
+  scores?: SiteScoresData;
 }): SurveyRecord {
   return {
     id: o.id,
@@ -201,8 +228,13 @@ export function siteSections(o: {
   locationComment: string;
   observers: string[];
   photopoint: { present: string; disc: string; direction: string };
+  /** Optional: a site is a place and has no date of its own (the Figma site frame has none), so these start as "Not provided" and stay out of view until Manage concepts shows them. */
+  temporal?: { startDate?: string; endDate?: string; duration?: string; dateAccuracy?: string };
+  /** A new site starts with nothing entered. */
+  scores?: SiteScoresData;
 }): MetaSection[] {
   const ibra = ibraFor(o.lat, o.lon);
+  const t = o.temporal ?? {};
   return [
     {
       id: "details",
@@ -218,6 +250,16 @@ export function siteSections(o: {
         { label: "Mud map", value: o.mudMap, type: "yesno" },
         { label: "Paddock", value: o.paddock, type: "text" },
         { label: "Site comment", term: "locationRemarks", value: o.comment, type: "textarea" },
+      ],
+    },
+    {
+      id: "temporal",
+      title: "Temporal details",
+      rows: [
+        { label: "Start date", value: t.startDate ?? NP, type: "date", optional: true },
+        { label: "End date", value: t.endDate ?? NP, type: "date", optional: true },
+        { label: "Duration", value: t.duration ?? NP, type: "duration", optional: true },
+        { label: "Date accuracy", value: t.dateAccuracy ?? NP, type: "vocab", optional: true },
       ],
     },
     observersSection(o.observers),
@@ -244,6 +286,7 @@ export function siteSections(o: {
         { label: "Photopoint direction", value: o.photopoint.direction, type: "unitNumber" },
       ],
     },
+    { id: "scores", title: "Site scores", siteScores: o.scores ?? EMPTY_SCORES },
     { ...CUSTOM },
   ];
 }
@@ -267,6 +310,8 @@ export interface EventFields {
   /** Custom event only. */
   eventArray?: string;
   startDate: string;
+  /** "09:30", 24-hour, or absent. */
+  startTime?: string;
   /** ISO date, or "Not provided". */
   endDate: string;
   /** "2d 3h 30m" (field-schema.ts). */
@@ -279,6 +324,100 @@ export interface EventFields {
   locationComment: string;
   photopoint: { present: string; disc: string; direction: string };
   trapEffort?: TrapEntry[];
+  /** Block only: the landscape context scores' typed values, and the block's two landform questions. */
+  landscape?: BlockLandscape;
+}
+
+export type BlockLandscape = LandscapeInputs & { landformFeatures?: string; wetlandFeature?: string };
+
+/** The time a record started, from its Temporal details, or undefined. */
+export function startTimeOf(record: SurveyRecord): string | undefined {
+  const v = record.sections.find((s) => s.id === "temporal")?.rows?.find((r) => r.label === "Start time")?.value;
+  return v && v !== NP ? v : undefined;
+}
+
+/** "09:30" as "9:30 am". */
+export function formatTime(hhmm: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
+}
+
+/** A Block's Landscape context scores section (landscape.ts). */
+function landscapeSection(l: BlockLandscape | undefined): MetaSection {
+  return {
+    id: "landscape",
+    title: "Landscape context scores",
+    landscape: { inputs: { cover: l?.cover, perimeter: l?.perimeter, riparian: l?.riparian, swamp: l?.swamp } },
+    rows: [
+      { label: "Number of landform features within block", value: l?.landformFeatures ?? NP, type: "number" },
+      { label: "Does the block contain a wetland feature?", value: l?.wetlandFeature ?? NP, type: "yesno" },
+    ],
+  };
+}
+
+/** The two events the business drew their own frames for (10 Nov 2026), in place of the sampling events' shared layout. */
+export const FRAME_EVENT_TYPES = ["Opportune", "Point intercept"] as const;
+export const hasOwnFrame = (type: string): boolean => (FRAME_EVENT_TYPES as readonly string[]).includes(type);
+
+/**
+ * The business's "Event - Opportune" and "Event - Point Intercept" frames, in their order: Details (ID, name, description, Source ID,
+ * Record status, Observers), Location information (the geometry, then Location method, Datum, Reliability, Sample site dimensions,
+ * Location comment, which is compulsory here), Temporal details (Start date, End date, Date accuracy, Duration, Observation time) and
+ * Comments (Comment type, Comment). The two differ in two places: a Point intercept's geometry is a single coordinate point, and it has no
+ * Sample site dimensions. There is no Photopoint, IBRA, Observers or Custom properties section, because the frames have none.
+ * Record status and Comment type are code lists the business has not supplied, so they hold "Not provided" and offer nothing (0.3).
+ * The frame's note on temporal, "if not specified inherit from parent", is the rule for the start date (record-rules.ts), not copy.
+ */
+function frameEventSections(o: EventFields): MetaSection[] {
+  const l = eventLabels(o.type);
+  return [
+    {
+      id: "details",
+      title: `${l.noun} details`,
+      rows: [
+        { label: `${l.noun} ID`, term: "eventID", value: o.code, type: "system" },
+        { label: l.name, value: o.name, type: "text" },
+        { label: "Description", value: o.description, type: "text" },
+        { label: "Source ID", value: o.sourceId, type: "text" },
+        { label: "Record status", value: NP, type: "vocab" },
+        { label: "Observers", term: "recordedBy", value: o.observers.length ? o.observers.join(" | ") : NP, type: "people" },
+      ],
+    },
+    {
+      id: "location",
+      title: "Location information",
+      withMap: true,
+      rows: [
+        { label: "Location method", term: "georeferenceProtocol", value: NP, type: "vocab" },
+        { label: "Datum", term: "geodeticDatum", value: NP, type: "vocab" },
+        { label: "Reliability", term: "coordinateUncertaintyInMeters", value: NP, type: "vocab" },
+        ...(o.type === "Opportune" ? [{ label: "Sample site dimensions", term: "sampleSizeValue", value: o.dimensions, type: "dimensions" as const }] : []),
+        { label: "Location comment", term: "locationRemarks", value: o.locationComment, type: "textarea", required: true },
+      ],
+    },
+    {
+      id: "temporal",
+      title: "Temporal details",
+      rows: [
+        { label: "Start date", term: "eventDate", value: formatDate(o.startDate) },
+        { label: "End date", value: o.endDate, type: "date" },
+        { label: "Date accuracy", value: o.dateAccuracy, type: "vocab" },
+        { label: "Duration", term: "samplingEffort", value: o.duration, type: "duration" },
+        // No time field exists in the product yet, so this is text until the designer chooses one.
+        { label: "Observation time", value: NP, type: "text" },
+      ],
+    },
+    {
+      id: "comments",
+      title: "Comments",
+      rows: [
+        { label: "Comment type", value: NP, type: "vocab" },
+        { label: "Comment", term: "eventRemarks", value: o.comment, type: "textarea" },
+      ],
+    },
+  ];
 }
 
 /**
@@ -289,6 +428,7 @@ export interface EventFields {
  * effort in place of observers (the trap effort itself follows the designer's table, not Figma).
  */
 export function eventSections(o: EventFields): MetaSection[] {
+  if (hasOwnFrame(o.type)) return frameEventSections(o);
   const l = eventLabels(o.type);
   const ibra = ibraFor(o.lat, o.lon);
   const isVisit = o.type === "Visit";
@@ -312,6 +452,7 @@ export function eventSections(o: EventFields): MetaSection[] {
       title: "Temporal details",
       rows: [
         { label: "Start date", term: "eventDate", value: formatDate(o.startDate) },
+        { label: "Start time", term: "eventTime", value: o.startTime ?? NP, type: "text" },
         { label: "End date", value: o.endDate, type: "date" },
         { label: "Duration", term: "samplingEffort", value: o.duration, type: "duration" },
         { label: "Date accuracy", value: o.dateAccuracy, type: "vocab" },
@@ -336,6 +477,7 @@ export function eventSections(o: EventFields): MetaSection[] {
             ],
           },
         ]),
+    ...(o.type === "Block" ? [landscapeSection(o.landscape)] : []),
     {
       id: "photopoint",
       title: "Photopoint",
@@ -348,6 +490,15 @@ export function eventSections(o: EventFields): MetaSection[] {
     { ...CUSTOM },
   ];
 }
+
+// The sample records' start times, 24-hour (the seed's own, made up like the rest of it). A record's observations and
+// occurrences start with the event they belong to.
+const SAMPLE_START_TIMES: Record<string, string> = {
+  vu1: "07:30", tr1: "06:45", qr1: "09:15", trp1: "17:30", vu2: "08:00", bk1: "10:00", rmb1: "11:15", cu1: "20:30",
+  oc1: "06:52", ob1: "06:52", oc2: "09:40", ob2: "09:40", oc3: "10:05", ob3: "10:05", oc4: "06:20", ob6: "06:20",
+  oc5: "10:20", ob7: "10:20", oc6: "11:30", ob8: "11:30", oc7: "21:10", ob9: "21:10", oc8: "10:30", ob10: "10:30",
+  ob4: "09:15", ob5: "11:00",
+};
 
 function event(o: Omit<EventFields, "code" | "name"> & { id: string; parentId: string; radiusKm?: number }): SurveyRecord {
   const raw = RAW_EVENTS[o.id];
@@ -363,7 +514,7 @@ function event(o: Omit<EventFields, "code" | "name"> & { id: string; parentId: s
     lon: o.lon,
     location: o.type === "Visit" ? undefined : { method: "map", boundary: { id: `ev-${o.id}`, kind: "circle", center: [o.lat, o.lon], radiusKm: o.radiusKm ?? 0.05 } },
     summary: o.description,
-    sections: eventSections({ ...o, code: raw.code, name: raw.name }),
+    sections: eventSections({ ...o, startTime: o.startTime ?? SAMPLE_START_TIMES[o.id], code: raw.code, name: raw.name }),
   };
 }
 
@@ -385,6 +536,8 @@ export interface CommonFields {
   description: string;
   comment: string;
   startDate: string;
+  /** "09:30", 24-hour, or absent. */
+  startTime?: string;
   endDate: string;
   duration: string;
   dateAccuracy: string;
@@ -396,12 +549,13 @@ export interface CommonFields {
   locationComment: string;
 }
 
-function temporalSection(o: Pick<CommonFields, "startDate" | "endDate" | "duration" | "dateAccuracy">): MetaSection {
+function temporalSection(o: Pick<CommonFields, "startDate" | "startTime" | "endDate" | "duration" | "dateAccuracy">): MetaSection {
   return {
     id: "temporal",
     title: "Temporal details",
     rows: [
       { label: "Start date", term: "eventDate", value: formatDate(o.startDate) },
+      { label: "Start time", term: "eventTime", value: o.startTime ?? NP, type: "text" },
       { label: "End date", value: o.endDate, type: "date" },
       { label: "Duration", term: "samplingEffort", value: o.duration, type: "duration" },
       { label: "Date accuracy", value: o.dateAccuracy, type: "vocab" },
@@ -434,8 +588,16 @@ export interface OccurrenceFields extends CommonFields {
   /** NSX code (field-schema.ts NSX_SPECIES). */
   nsx: string;
   status: string;
+  /** The tool or mechanism by which the record was made (the business's list, 1 Dec 2026). Optional: "No method stated" is the list's own way of saying it is not known. */
+  detectionMethod?: string;
+  /** What the physical proof of the record is: one or more (the business's list, 1 Dec 2026). */
+  evidenceOfPresence?: string[];
+  /** The institution rego # when the record has no voucher of its own (a Population, or an Individual without one); a voucher's own `rego` wins. */
+  rego?: string;
   voucher?: {
     type: string;
+    /** Free text, from the institution's numbering ("SAM"). */
+    prefix: string;
     number: string;
     images: string[];
     institution: string;
@@ -445,6 +607,13 @@ export interface OccurrenceFields extends CommonFields {
     determiners: string[];
     transferDate: string;
   };
+}
+
+/** A SAMPLE institution rego # (the designer, 20 Nov 2026: "SAM123, etc."): the South Australian Museum's SAM for fauna, the State Herbarium's AD for flora, and a number made from the record's own id so it
+ *  is the same on every visit. Sample identifiers for the demo, not catalogue numbers (0.3); the field is free text. */
+export function sampleRego(fauna: boolean, seed: string): string {
+  const n = Number(seed.replace(/\D/g, "")) || 0;
+  return `${fauna ? "SAM" : "AD"}${100 + (n % 900)}`;
 }
 
 const list = (items: string[]) => (items.length ? items.join(" | ") : NP);
@@ -460,11 +629,13 @@ export function occurrenceSections(o: OccurrenceFields): MetaSection[] {
         { label: "Occurrence ID", term: "occurrenceID", value: o.code, type: "system" },
         { label: "Legacy sighting #", value: o.legacy, type: "system" },
         { label: "Species seq no.", value: o.seq, type: "system" },
-        { label: "Occurrence name", value: o.name, type: "text" },
         { label: "Description", value: o.description, type: "text" },
         { label: "Taxonomic type", value: o.taxonomicType, type: "select" },
+        { label: "Occurrence name", value: o.name, type: "text" },
         { label: "NSX code & species", term: "scientificName", value: o.nsx, type: "species" },
         { label: "Occurrence status", term: "occurrenceStatus", value: o.status, type: "select" },
+        { label: "Detection method", value: o.detectionMethod ?? NP, type: "select" },
+        { label: "Evidence of presence", value: list(o.evidenceOfPresence ?? []), type: "multi" },
         { label: "Occurrence comment", term: "occurrenceRemarks", value: o.comment, type: "textarea" },
       ],
     },
@@ -477,10 +648,10 @@ export function occurrenceSections(o: OccurrenceFields): MetaSection[] {
             title: "Voucher",
             rows: [
               { label: "Voucher type", value: v?.type ?? NP, type: "select" as const },
-              { label: "Voucher number", term: "catalogNumber", value: v?.number ?? NP, type: "voucher" as const },
+              { label: "Voucher number", term: "catalogNumber", value: v ? formatVoucher(v.prefix, v.number) : NP, type: "voucher" as const },
               { label: "Voucher images", value: json(v?.images ?? []), type: "images" as const },
               { label: "Institution name", term: "institutionCode", value: v?.institution ?? NP, type: "select" as const },
-              { label: "Institution rego #", value: v?.rego ?? NP, type: "select" as const },
+              { label: "Institution rego #", value: v?.rego ?? o.rego ?? NP, type: "text" as const },
               { label: "Determination date", term: "dateIdentified", value: v?.determinationDate ?? NP, type: "date" as const },
               { label: "Determination date accuracy", value: v?.determinationAccuracy ?? NP, type: "vocab" as const },
               { label: "Determiners", term: "identifiedBy", value: list(v?.determiners ?? []), type: "people" as const },
@@ -488,6 +659,10 @@ export function occurrenceSections(o: OccurrenceFields): MetaSection[] {
             ],
           },
         ]
+      : []),
+    // A Population has no voucher of its own, only the institution rego #, a free-text field (designer, 20 Nov 2026).
+    ...(o.type === "Population"
+      ? [{ id: "voucher", title: "Voucher", rows: [{ label: "Institution rego #", value: o.rego ?? NP, type: "text" as const }] }]
       : []),
     recordLocation(o),
     { ...CUSTOM },
@@ -502,7 +677,6 @@ export interface ObservationFields extends CommonFields {
   /** Non-biotic and Community: extra detail rows by label. */
   details?: Record<string, string>;
   land?: Record<string, string>;
-  landscape?: LandscapeInputs & { landformFeatures?: string; wetlandFeature?: string };
   environment?: { max?: string; min?: string };
   overstorey?: OverstoreyData;
   treeHealth?: Record<string, string>;
@@ -514,7 +688,32 @@ const rowsOf = (labels: (string | [string, FieldType])[], values: Record<string,
     return { label, value: values[label] ?? NP, ...(type ? { type } : {}) };
   });
 
-const SPECIES_SHARED = ["Line", "Life form & desc", "Collection method & desc", "Strata & desc", "Macro habitat & desc", "Micro habitat & desc"];
+/** A record saved in this browser before 1 Dec 2026 (the records a person adds are kept whole, sections and all), read in today's shape: an occurrence's status is one of the two terms (Absent is Not detected; Present but not counted
+ *  is Present, the species was there), and it has the Detection method and Evidence of presence rows after its status; an observation no longer has Collection method. Safe to run again; a record that is already current comes back as it is. */
+export function migrateRecord(record: SurveyRecord): SurveyRecord {
+  if (record.kind === "occurrence") {
+    const OLD_STATUS: Record<string, string> = { Absent: "Not detected", "Present but not counted": "Present" };
+    const NEW_ROWS: MetaRow[] = [
+      { label: "Detection method", value: NP, type: "select" },
+      { label: "Evidence of presence", value: NP, type: "multi" },
+    ];
+    return {
+      ...record,
+      sections: record.sections.map((section) => {
+        const at = section.rows?.findIndex((r) => r.label === "Occurrence status") ?? -1;
+        if (!section.rows || at < 0) return section;
+        const rows = section.rows.map((r) => (r.label === "Occurrence status" && OLD_STATUS[r.value] ? { ...r, value: OLD_STATUS[r.value] } : r));
+        rows.splice(at + 1, 0, ...NEW_ROWS.filter((n) => !rows.some((r) => r.label === n.label)));
+        return { ...section, rows };
+      }),
+    };
+  }
+  if (record.kind === "observation")
+    return { ...record, sections: record.sections.map((section) => (section.rows?.some((r) => r.label === "Collection method & desc") ? { ...section, rows: section.rows.filter((r) => r.label !== "Collection method & desc") } : section)) };
+  return record;
+}
+
+const SPECIES_SHARED = ["Line", "Life form & desc", "Strata & desc", "Macro habitat & desc", "Micro habitat & desc"];
 
 export function observationSections(o: ObservationFields): MetaSection[] {
   const head: MetaRow[] = [
@@ -524,12 +723,6 @@ export function observationSections(o: ObservationFields): MetaSection[] {
   ];
   const comment: MetaRow = { label: "Observation comment", term: "measurementRemarks", value: o.comment, type: "textarea" };
   const tail = [observersSection(o.observers), temporalSection(o), recordLocation(o), { ...CUSTOM }];
-  const landscape = (factors: FactorId[], extra: (string | [string, FieldType])[]): MetaSection => ({
-    id: "landscape",
-    title: "Landscape context scores",
-    landscape: { factors, inputs: { cover: o.landscape?.cover, perimeter: o.landscape?.perimeter, protectedPct: o.landscape?.protectedPct, riparian: o.landscape?.riparian, swamp: o.landscape?.swamp } },
-    rows: rowsOf(extra, { "Number of landform features within block": o.landscape?.landformFeatures ?? NP, "Does the block contain a wetland feature?": o.landscape?.wetlandFeature ?? NP }),
-  });
 
   const treeHealth: MetaSection = {
       id: "treeHealth",
@@ -646,7 +839,6 @@ export function observationSections(o: ObservationFields): MetaSection[] {
           o.land,
         ),
       },
-      landscape(FACTORS_FOR["Non-biotic"], [["Number of landform features within block", "number"]]),
       {
         id: "environment",
         title: "Environmental conditions",
@@ -669,10 +861,6 @@ export function observationSections(o: ObservationFields): MetaSection[] {
         comment,
       ],
     },
-    landscape(FACTORS_FOR.Community, [
-      ["Number of landform features within block", "number"],
-      ["Does the block contain a wetland feature?", "yesno"],
-    ]),
     { id: "overstorey", title: "Overstorey measurements", overstorey: o.overstorey ?? { canopyType: NP, foliageCover: NP, readings: [] } },
     ...tail,
   ];
@@ -708,9 +896,11 @@ function occurrence(o: Omit<OccurrenceFields, "code" | "name" | "description" | 
     location: o.locationNote ? undefined : { method: "coordinates", boundary: { id: `pt-${o.id}`, kind: "circle", center: [o.lat, o.lon], radiusKm: 0.01 } },
     sections: occurrenceSections({
       ...o,
+      rego: o.rego ?? sampleRego(o.taxonomicType !== "Flora", o.code),
       name: o.common,
       description: o.description ?? NP,
       startDate: o.date,
+      startTime: SAMPLE_START_TIMES[o.id],
       endDate: NP,
       duration: NP,
       dateAccuracy: "D",
@@ -729,7 +919,7 @@ function observation(o: Omit<ObservationFields, "startDate" | "endDate" | "durat
   scientific?: string;
   description?: string;
   locationNote?: string;
-  /** The block's extent, for a Community or Non-biotic observation (its area feeds the block shape score). */
+  /** The observed area's extent, drawn on its map. */
   radiusKm?: number;
 }): SurveyRecord {
   return {
@@ -750,6 +940,7 @@ function observation(o: Omit<ObservationFields, "startDate" | "endDate" | "durat
       ...o,
       description: o.description ?? NP,
       startDate: o.date,
+      startTime: SAMPLE_START_TIMES[o.id],
       endDate: NP,
       duration: NP,
       dateAccuracy: "D",
@@ -761,6 +952,37 @@ function observation(o: Omit<ObservationFields, "startDate" | "endDate" | "durat
 }
 
 // ── The dataset ──
+
+// The sites' scores. Mylor Creek carries the scoresheet's own worked example, Site 4 of "BAM Site 42" (an EP 2 community in
+// the Northern Agricultural & Yorke Peninsula region), so its vegetation condition and conservation significance can be checked
+// against the PDF (25.01, 1.00); it is sample data, not Mylor Creek's. Its landscape context score is its block's. Cleland has
+// nothing entered yet and no block, so its scores show what a site looks like before the sheet is filled in. The species counts
+// are not the worked example's (10 native, 1 regenerating): they are counted from each site's own records.
+const NO_THREATENED = { stateRare: 0, stateVulnerable: 0, stateEndangered: 0, nationalVulnerable: 0, nationalEndangered: 0 };
+const SITE_4_SCORES: SiteScoresData = {
+  vegetation: {
+    community: "EP 2 Open Forests & Woodlands with Mid dense Shrub & Grassy Understorey",
+    associationDescription: "Degraded native grassland with scattered larger shrubs of Acacia spp. and Senna artemisioides (Desert Senna) over native chenopods.",
+    sizeHa: 20,
+    lifeForms: { "Trees > 15m": 10, "Shrubs 0.5 - 2m": 2, "Shrubs <0.5m": 2, Forbs: 1, "Grasses > 0.2m": 2 },
+    weeds: [
+      { species: "Avena barbata", cover: 5 },
+      { species: "Centaurea calcitrapa", cover: 1 },
+      { species: "Gazania sp.", cover: 2 },
+      { species: "Reseda luteola" },
+      { species: "Marrubium vulgare", cover: 1 },
+    ],
+    naturallyTreeless: true,
+    biomass: 3,
+  },
+  region: "Northern Agricultural & Yorke Peninsula",
+  conservation: { inputs: { community: {} }, flora: NO_THREATENED, fauna: NO_THREATENED },
+};
+const EMPTY_SCORES: SiteScoresData = {
+  vegetation: { lifeForms: {}, weeds: [] },
+  region: "Not provided",
+  conservation: { inputs: { community: {} }, flora: NO_THREATENED, fauna: NO_THREATENED },
+};
 
 const S1 = { lat: -35.03, lon: 138.72 };
 const S2 = { lat: -35.0, lon: 138.68 };
@@ -784,6 +1006,7 @@ const events: SurveyRecord[] = [
     dimensions: "100 × 100 m",
     locationComment: "Centre of the plot is the star picket at the fire-track bend.",
     photopoint: { present: "Yes", disc: "192", direction: "45" },
+    scores: EMPTY_SCORES,
   }),
   site({
     id: "su2",
@@ -803,6 +1026,7 @@ const events: SurveyRecord[] = [
     dimensions: "200 × 50 m",
     locationComment: "Plot runs along the eastern bank from the ford.",
     photopoint: { present: "Yes", disc: "193", direction: "180" },
+    scores: SITE_4_SCORES,
   }),
   event({ id: "vu1", type: "Visit", parentId: "su1", ...S1, description: "First spring round after the 2024 burn.", sourceId: "AHL-2025-SPR", comment: "Clear, light north-easterly, 14 to 22 °C.", seq: "1/1", startDate: "2025-10-14", endDate: "2025-10-15", duration: "1d 0h 30m", dateAccuracy: "D", observers: ["Olivia Wyatt", "Maya Dewitt", "Phoenix Baker"], dimensions: NP, locationComment: NP, photopoint: { present: "Yes", disc: "192", direction: "45" } }),
   event({ id: "vu2", type: "Visit", parentId: "su2", ...S2, description: "Autumn round after the first winter rains.", sourceId: "AHL-2026-AUT", comment: "Overcast after rain, still, 11 to 17 °C.", seq: "1/1", startDate: "2026-03-18", endDate: "2026-03-18", duration: "0d 6h 30m", dateAccuracy: "D", observers: ["Olivia Wyatt", "Lana Steiner"], dimensions: NP, locationComment: NP, photopoint: NO_PHOTOPOINT }),
@@ -830,13 +1054,13 @@ const events: SurveyRecord[] = [
       { trapType: "Pitfall", values: { count: { value: "6" } }, durations: [{ value: "4", unit: "nights" }], specs: [] },
     ],
   }),
-  event({ id: "bk1", type: "Block", parentId: "su2", lat: -35.001, lon: 138.681, description: "Timed area search of the creekline.", sourceId: "AHL-BK-01", comment: "Logs, rocks and leaf litter turned and replaced.", startDate: "2026-03-18", endDate: "2026-03-18", duration: "0d 1h 0m", dateAccuracy: "D", observers: ["Olivia Wyatt", "Lana Steiner"], dimensions: "100 × 100 m", locationComment: NP, photopoint: NO_PHOTOPOINT }),
+  event({ id: "bk1", type: "Block", parentId: "su2", lat: -35.001, lon: 138.681, description: "Timed area search of the creekline.", sourceId: "AHL-BK-01", comment: "Logs, rocks and leaf litter turned and replaced.", startDate: "2026-03-18", endDate: "2026-03-18", duration: "0d 1h 0m", dateAccuracy: "D", observers: ["Olivia Wyatt", "Lana Steiner"], dimensions: "100 × 100 m", locationComment: NP, photopoint: NO_PHOTOPOINT, landscape: { cover: "18", perimeter: "300", riparian: "Yes", swamp: "No", landformFeatures: "2", wetlandFeature: "No" } }),
   event({ id: "rmb1", type: "Ramble", parentId: "su2", lat: -34.998, lon: 138.679, description: "Opportunistic search along about 800 m of creek bank.", sourceId: NP, comment: "Unstructured search while walking back to the vehicle.", startDate: "2026-03-18", endDate: "2026-03-18", duration: "0d 0h 45m", dateAccuracy: "D", observers: ["Lana Steiner"], dimensions: NP, locationComment: NP, photopoint: NO_PHOTOPOINT }),
   event({ id: "cu1", type: "Custom event", parentId: "su2", lat: -35.002, lon: 138.683, description: "Spotlighting on foot with two 50 W lights over a 1.2 km route.", sourceId: "AHL-SPOT-01", comment: "Moon one-quarter, no wind. Route repeated in both directions.", eventArray: "Nocturnal fauna", startDate: "2026-03-18", endDate: "2026-03-18", duration: "0d 2h 0m", dateAccuracy: "D", observers: ["Olivia Wyatt", "Lana Steiner"], dimensions: NP, locationComment: NP, photopoint: NO_PHOTOPOINT }),
 ];
 
 const occurrences: SurveyRecord[] = [
-  occurrence({ id: "oc1", code: "OC00501", type: "Population", parentId: "tr1", common: "Superb Fairywren", nsx: "M03050", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88213", seq: "1", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "Family group foraging in the regrowth along the fire break.", summary: "6 birds" }),
+  occurrence({ id: "oc1", code: "OC00501", type: "Population", parentId: "tr1", common: "Superb Fairywren", nsx: "M03050", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Organism"], legacy: "Sighting - 88213", seq: "1", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "Family group foraging in the regrowth along the fire break.", summary: "6 birds" }),
   occurrence({ id: "oc2", code: "OC00502", type: "Population", parentId: "qr1", common: "South Australian Blue Gum", nsx: "P01937", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88214", seq: "1", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "All stems resprouting from the base after the burn.", summary: "14 stems" }),
   occurrence({ id: "oc3", code: "OC00503", type: "Population", parentId: "qr1", common: "Yacca", nsx: "P04411", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88215", seq: "2", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Maya Dewitt", "Olivia Wyatt"], comment: "Heavy post-fire flowering.", summary: "Cover 10 to 20%" }),
   occurrence({
@@ -859,26 +1083,27 @@ const occurrences: SurveyRecord[] = [
     locationNote: BANDICOOT_NOTE,
     voucher: {
       type: "Hair sample",
+      prefix: "SAM",
       number: "24518",
       images: ["Hair sample tube.jpg", "Label close-up.jpg"],
       institution: "South Australian Museum",
-      rego: "Mammals",
+      rego: "SAM123",
       determinationDate: "2025-10-20",
       determinationAccuracy: "D",
       determiners: ["Phoenix Baker", "Lana Steiner"],
       transferDate: "2025-10-22",
     },
   }),
-  occurrence({ id: "oc5", code: "OC00505", type: "Population", parentId: "bk1", common: "Common Froglet", nsx: "A00215", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88217", seq: "1", date: "2026-03-18", lat: -35.001, lon: 138.681, observers: ["Lana Steiner"], comment: "Calling from the flooded margins.", summary: "11 to 20 calling males" }),
-  occurrence({ id: "oc6", code: "OC00506", type: "Individual", parentId: "rmb1", common: "Short-beaked Echidna", nsx: "M01002", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88218", seq: "1", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Digging at a termite mound on the creek bank.", summary: "Adult, digging" }),
-  occurrence({ id: "oc7", code: "OC00507", type: "Individual", parentId: "cu1", common: "Common Brushtail Possum", nsx: "M01130", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88219", seq: "1", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Feeding in a blue gum canopy.", summary: "Male, 8 m up a blue gum" }),
+  occurrence({ id: "oc5", code: "OC00505", type: "Population", parentId: "bk1", common: "Common Froglet", nsx: "A00215", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Vocalisation"], legacy: "Sighting - 88217", seq: "1", date: "2026-03-18", lat: -35.001, lon: 138.681, observers: ["Lana Steiner"], comment: "Calling from the flooded margins.", summary: "11 to 20 calling males" }),
+  occurrence({ id: "oc6", code: "OC00506", type: "Individual", parentId: "rmb1", common: "Short-beaked Echidna", nsx: "M01002", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Organism", "Diggings"], legacy: "Sighting - 88218", seq: "1", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Digging at a termite mound on the creek bank.", summary: "Adult, digging" }),
+  occurrence({ id: "oc7", code: "OC00507", type: "Individual", parentId: "cu1", common: "Common Brushtail Possum", nsx: "M01130", taxonomicType: "Fauna", status: "Present", detectionMethod: "Spotlighting", evidenceOfPresence: ["Organism"], legacy: "Sighting - 88219", seq: "1", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Feeding in a blue gum canopy.", summary: "Male, 8 m up a blue gum" }),
   occurrence({ id: "oc8", code: "OC00508", type: "Individual", parentId: "qr1", common: "South Australian Blue Gum", nsx: "P01937", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88220", seq: "3", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Tagged tree 7 at the quadrat's north-east corner, monitored for fire recovery.", summary: "Tree 7, 340 mm DBH" }),
 ];
 
 const observations: SurveyRecord[] = [
-  observation({ id: "ob1", code: "OB00501", type: "Population", parentId: "oc1", name: "Fairywren group composition", scientific: "Malurus cyaneus", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "One male in breeding plumage.", summary: "6 birds, 1 breeding male", species: { "Number observed": "6", Line: "1", "Is annual herb?": "No", "Collection method & desc": "OBS", "Strata & desc": "M", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Foraging", "Animal life stage": "Juvenile | Adult", "Planted/Released": "No" } }),
-  observation({ id: "ob2", code: "OB00502", type: "Population", parentId: "oc2", name: "Blue gum stand structure", scientific: "Eucalyptus leucoxylon", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Epicormic resprouting on most stems.", summary: "14 stems, cover class 3", species: { "Number observed": "14", Line: "1", "Is annual herb?": "No", "Life form & desc": "T", "Collection method & desc": "OBS", "Strata & desc": "U", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Co-dominant", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" } }),
-  observation({ id: "ob3", code: "OB00503", type: "Population", parentId: "oc3", name: "Yacca cover and flowering", scientific: "Xanthorrhoea semiplana", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Maya Dewitt"], comment: "Nine flowering spikes in the quadrat.", summary: "Cover class 3, flowering", species: { "Number observed": "32", Line: "1", "Is annual herb?": "No", "Life form & desc": "S", "Collection method & desc": "OBS", "Strata & desc": "G", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Associated", "Plant life stage": "Flowering", "Planted/Released": "No" } }),
+  observation({ id: "ob1", code: "OB00501", type: "Population", parentId: "oc1", name: "Fairywren group composition", scientific: "Malurus cyaneus", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "One male in breeding plumage.", summary: "6 birds, 1 breeding male", species: { "Number observed": "6", Line: "1", "Is annual herb?": "No", "Strata & desc": "M", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Foraging", "Animal life stage": "Juvenile | Adult", "Planted/Released": "No" } }),
+  observation({ id: "ob2", code: "OB00502", type: "Population", parentId: "oc2", name: "Blue gum stand structure", scientific: "Eucalyptus leucoxylon", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Epicormic resprouting on most stems.", summary: "14 stems, cover class 3", species: { "Number observed": "14", Line: "1", "Is annual herb?": "No", "Life form & desc": "T", "Strata & desc": "U", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Co-dominant", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" } }),
+  observation({ id: "ob3", code: "OB00503", type: "Population", parentId: "oc3", name: "Yacca cover and flowering", scientific: "Xanthorrhoea semiplana", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Maya Dewitt"], comment: "Nine flowering spikes in the quadrat.", summary: "Cover class 3, flowering", species: { "Number observed": "32", Line: "1", "Is annual herb?": "No", "Life form & desc": "S", "Strata & desc": "G", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Associated", "Plant life stage": "Flowering", "Planted/Released": "No" } }),
   observation({
     id: "ob4",
     code: "OB00504",
@@ -895,12 +1120,12 @@ const observations: SurveyRecord[] = [
     details: {
       "Vegetation conditions": "Good",
       "SA structural formation": "Open woodland",
-      "Disturbance impact": JSON.stringify([["FI", "Recent"], ["WE", "Active"]]),
+      // Codes from the disturbance impact table (the project is a fire-recovery monitoring one: a fire break, and access tracks still in use).
+      "Disturbance impact": JSON.stringify([["FB", "Old"], ["AT", "Active"]]),
       "Assemblage information": JSON.stringify([["LA", "c"]]),
-      "Upper stratum (code & desc)": JSON.stringify([["EOB"], ["ELE"]]),
+      "Upper stratum (code & desc)": JSON.stringify([["MA"], ["SN"]]),
       "Ephemerals present?": "Yes",
     },
-    landscape: { cover: "18", perimeter: "300", protectedPct: "8", riparian: "No", swamp: "No", landformFeatures: "2", wetlandFeature: "No" },
     overstorey: {
       canopyType: "Tree",
       foliageCover: "32",
@@ -939,7 +1164,6 @@ const observations: SurveyRecord[] = [
       "Soil texture class": "Sandy loam",
       "Landform comment": "Shallow stony soil on the ridge crest.",
     },
-    landscape: { cover: "18", perimeter: "300", landformFeatures: "2" },
     environment: { max: "22 °C", min: "14 °C" },
   }),
   observation({
@@ -956,7 +1180,7 @@ const observations: SurveyRecord[] = [
     comment: "Handled for under five minutes, released at the trap.",
     summary: "Female, 780 g, pouch young",
     locationNote: BANDICOOT_NOTE,
-    species: { Line: "1", "Life form & desc": "V", "Collection method & desc": "CAP", "Strata & desc": "G", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Resting", Sex: "F", Regeneration: "No", "Gravid?": "No", Teats: "Lactating", Vagina: "Perforate", "Pouch status": "Pouch young", "No. in pouch": "2 young", "Animal life stage": "Adult", "Planted/Released": "No" },
+    species: { Line: "1", "Life form & desc": "V", "Strata & desc": "G", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Resting", Sex: "F", Regeneration: "No", "Gravid?": "No", Teats: "Lactating", Vagina: "Perforate", "Pouch status": "Pouch young", "No. in pouch": "2 young", "Animal life stage": "Adult", "Planted/Released": "No" },
     measurements: [
       { type: "Body mass", value: "780", unit: "g" },
       { type: "Head-body length", value: "312", unit: "mm" },
@@ -964,8 +1188,8 @@ const observations: SurveyRecord[] = [
     ],
   }),
   observation({ id: "ob7", code: "OB00507", type: "Population", parentId: "oc5", name: "Froglet chorus count", scientific: "Crinia signifera", date: "2026-03-18", lat: -35.001, lon: 138.681, observers: ["Lana Steiner"], comment: "Five-minute call count; water 13.5 °C.", summary: "Chorus class 2 (11 to 20 males)", species: { "Number observed": "15", Line: "1", "Is annual herb?": "No", "Life form & desc": "V", "Collection method & desc": "HRD", "Strata & desc": "G", "Macro habitat & desc": "RP", Activity: "Calling", "Animal life stage": "Adult", "Planted/Released": "No" } }),
-  observation({ id: "ob8", code: "OB00508", type: "Individual", parentId: "oc6", name: "Echidna sighting", scientific: "Tachyglossus aculeatus", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Not handled.", summary: "Adult, digging", species: { Line: "1", "Life form & desc": "V", "Collection method & desc": "OBS", "Strata & desc": "G", "Macro habitat & desc": "RP", "Micro habitat & desc": "LG", Activity: "Digging", Sex: "U", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [{ type: "Distance from observer", value: "6", unit: "m" }] }),
-  observation({ id: "ob9", code: "OB00509", type: "Individual", parentId: "oc7", name: "Possum spotlight sighting", scientific: "Trichosurus vulpecula", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Spotlighting from the track.", summary: "Male, 8 m up a blue gum", species: { Line: "1", "Life form & desc": "V", "Collection method & desc": "OBS", "Strata & desc": "U", "Macro habitat & desc": "RP", "Micro habitat & desc": "CA", Activity: "Foraging", Sex: "M", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [
+  observation({ id: "ob8", code: "OB00508", type: "Individual", parentId: "oc6", name: "Echidna sighting", scientific: "Tachyglossus aculeatus", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Not handled.", summary: "Adult, digging", species: { Line: "1", "Life form & desc": "V", "Strata & desc": "G", "Macro habitat & desc": "RP", "Micro habitat & desc": "LG", Activity: "Digging", Sex: "U", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [{ type: "Distance from observer", value: "6", unit: "m" }] }),
+  observation({ id: "ob9", code: "OB00509", type: "Individual", parentId: "oc7", name: "Possum spotlight sighting", scientific: "Trichosurus vulpecula", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Spotlighting from the track.", summary: "Male, 8 m up a blue gum", species: { Line: "1", "Life form & desc": "V", "Strata & desc": "U", "Macro habitat & desc": "RP", "Micro habitat & desc": "CA", Activity: "Foraging", Sex: "M", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [
     { type: "Height in tree", value: "8", unit: "m" },
     { type: "Eyeshine distance", value: "25", unit: "m" },
   ] }),
@@ -982,7 +1206,7 @@ const observations: SurveyRecord[] = [
     observers: ["Olivia Wyatt"],
     comment: "Canopy recovering after the 2024 burn; heavy epicormic regrowth on the trunk.",
     summary: "Crown extent 62%, DBH 340 mm",
-    species: { Line: "1", "Life form & desc": "T", "Collection method & desc": "OBS", "Strata & desc": "U", "Macro habitat & desc": "WD", "Association dominance": "Co-dominant", Regeneration: "Yes", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" },
+    species: { Line: "1", "Life form & desc": "T", "Strata & desc": "U", "Macro habitat & desc": "WD", "Association dominance": "Co-dominant", Regeneration: "Yes", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" },
     treeHealth: {
       "Crown extent": "62",
       "Crown density": "45",

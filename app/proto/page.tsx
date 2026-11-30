@@ -101,12 +101,40 @@ const PROTO_LABS: ProtoEntry[] = [
     description: "Icons on the underline tabs: text only, an icon on every tab, or an icon on the selected tab.",
   },
   {
+    route: "typography",
+    description: "Typography, before and after: Barlow throughout against Barlow headings with Aptos for the body and Aptos Mono (slashed zero) for numbers, on the real project page, Projects list and Add project, and as a specimen of real components side by side.",
+  },
+  {
     route: "tools",
     description: "One home for the preview tools (role, layout options, upload result). The status bar was chosen and is now on every screen; the dock and launcher stay for the record.",
   },
   {
     route: "dataset-ingestion",
     description: "Where a dataset's ingestion progress lives on the project page: a notice, a card in the records tree, or a chip. Simulated run.",
+  },
+  {
+    route: "occurrence-add",
+    description: "Adding an occurrence under an event: occurrence details open, the rest folded; Temporal details, Observers and Location inherited from the parent event (read from it, not stored).",
+  },
+  {
+    route: "project-owners",
+    description: "A project with several owners and many officers: accordions of owners, a table of owners, and the officer cards.",
+  },
+  {
+    route: "project-overview",
+    description: "The Overview rethought as a reflection of Add Project, on the project the flow itself creates from its sample answers.",
+  },
+  {
+    route: "geographic-extent",
+    description: "Four ways to capture a project's area in Add Project: the picker as it is, a list of areas, a coordinates table, one box.",
+  },
+  {
+    route: "map-drawing",
+    description: "The flow of choosing a shape, drawing it and seeing its coordinates: the areas variant as it is, a panel, everything on the map, and check it first.",
+  },
+  {
+    route: "expand-and-draw",
+    description: "The form holds a summary and one button; the drawing is done in a workspace that takes the window: the product's own expand, a map with a panel beside it, and everything on the map.",
   },
 ];
 
