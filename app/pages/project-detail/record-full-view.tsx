@@ -44,7 +44,7 @@ import { RecordIcon, recordIcon } from "./record-inspector";
 import { RecordHeaderMeta } from "./record-header-meta";
 import { typeLabel } from "@/app/pages/_shared/record-shapes";
 import { RecordQuickActions } from "./record-quick-actions";
-import { inheritableSections, inheritanceSource, resolveInherited, withInherits, type ChildOption } from "./record-rules";
+import { inheritableSections, inheritanceSource, nameSubline, resolveInherited, withInherits, type ChildOption } from "./record-rules";
 import {
   formatDate,
   type MetaRow,
@@ -614,15 +614,13 @@ export function RecordFullView({
                   {panel && <span className="font-normal normal-case tracking-normal">, {record.code}</span>}
                 </span>
               </p>
-              <h1 className={cx("font-semibold text-balance text-primary", panel ? "text-xl" : "text-2xl")}>
+              <h1 className={cx("font-semibold text-balance text-primary", panel ? "text-xl" : "text-2xl", !isNew && record.scientificName === record.name && "italic")}>
                 {isNew
                   ? `New ${(record.kind === "event" ? record.type : `${record.type} ${record.kind}`).toLowerCase()}`
                   : record.name}
               </h1>
-              {record.scientificName && (
-                <p className="text-base text-tertiary italic">
-                  {record.scientificName}
-                </p>
+              {!isNew && nameSubline(record) && (
+                <p className={cx("text-base text-tertiary", nameSubline(record)?.italic && "italic")}>{nameSubline(record)?.text}</p>
               )}
               <div className="pt-1">
                 <RecordHeaderMeta record={record} isNew={isNew} />

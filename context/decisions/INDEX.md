@@ -846,3 +846,9 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-01] Once a species is nominated, the project says where the nomination stands - `2026-12-01-29-once-a-species-is-nominated-the-project-says.md`
 - [2026-12-01] The registered users edition's changes since 17 Nov are brought into sai-wips - `2026-12-01-30-the-registered-users-edition-s-changes-since-17.md`
 - [2026-12-01] Explore: option 1 removed, Table toggle kept - `2026-12-01-31-explore-option-1-removed-table-toggle-kept.md`
+- [2026-12-01] An occurrence population has the same voucher as an individual: all nine concepts - `2026-12-01-32-an-occurrence-population-has-the-same-voucher-as.md`
+- [2026-12-01] Occurrences are named by their scientific name, and an observation starts on it - `2026-12-01-33-occurrences-are-named-by-their-scientific-name-and.md`
+- [2026-12-01] A hidden screen-reader span no longer makes the whole page scroll - `2026-12-01-34-a-hidden-screen-reader-span-no-longer-makes.md`
+- [2026-12-01] Every full-height page root is relative, so a hidden label cannot make the page scroll - `2026-12-01-35-every-full-height-page-root-is-relative-so.md`
+- [2026-12-01] A species shows its common name under its scientific name - `2026-12-01-36-a-species-shows-its-common-name-under-its.md`
+- [2026-12-01] An observation population has a voucher, with the same nine concepts - `2026-12-01-37-an-observation-population-has-a-voucher-with-the.md`

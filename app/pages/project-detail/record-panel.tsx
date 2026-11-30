@@ -41,7 +41,7 @@ import { RecordHeaderMeta } from "./record-header-meta";
 import { SiteScoresSection } from "./site-scores-section";
 import { flashElement } from "./flash";
 import { useShowSavedChanges } from "./record-changes";
-import { inheritanceSource, type ChildOption } from "./record-rules";
+import { inheritanceSource, nameSubline, type ChildOption } from "./record-rules";
 import { InheritedMarker } from "./inherited-section";
 import {
   type MetaSection,
@@ -818,10 +818,8 @@ export function RecordPanel({
                   </span>
                 </span>
               </p>
-              <h2 className="text-xl font-semibold text-balance text-primary">{record.name}</h2>
-              {record.scientificName && (
-                <p className="text-sm text-tertiary italic">{record.scientificName}</p>
-              )}
+              <h2 className={cx("text-xl font-semibold text-balance text-primary", record.scientificName === record.name && "italic")}>{record.name}</h2>
+              {nameSubline(record) && <p className={cx("text-sm text-tertiary", nameSubline(record)?.italic && "italic")}>{nameSubline(record)?.text}</p>}
               <div className="pt-1">
                 <RecordHeaderMeta record={record} />
               </div>
