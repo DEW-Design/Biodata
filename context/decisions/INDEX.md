@@ -846,3 +846,4 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-01] Once a species is nominated, the project says where the nomination stands - `2026-12-01-29-once-a-species-is-nominated-the-project-says.md`
 - [2026-12-01] The registered users edition's changes since 17 Nov are brought into sai-wips - `2026-12-01-30-the-registered-users-edition-s-changes-since-17.md`
 - [2026-12-01] Explore: option 1 removed, Table toggle kept - `2026-12-01-31-explore-option-1-removed-table-toggle-kept.md`
+- [2026-12-01] An occurrence population has the same voucher as an individual: all nine concepts - `2026-12-01-32-an-occurrence-population-has-the-same-voucher-as.md`
