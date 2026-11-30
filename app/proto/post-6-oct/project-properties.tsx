@@ -14,7 +14,7 @@ import { XClose } from "@untitledui/icons";
 import { useDatasets } from "@/app/pages/_shared/dataset-upload/dataset-store";
 import { useEditStore } from "@/app/pages/project-detail/edit-store";
 import { useProjectSpecies } from "@/app/pages/project-detail/species-view";
-import { COLLECTION_METHOD_OPTIONS, PERMIT_TYPE_OPTIONS, SURVEY_TYPE_OPTIONS } from "@/app/pages/project-registration/data";
+import { COLLECTION_METHOD_OPTIONS, SURVEY_TYPE_OPTIONS } from "@/app/pages/project-registration/data";
 import { RESTRICTION_TYPE_META } from "@/app/pages/project-registration/step-3-privacy-restrictions";
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-AU")} ${n === 1 ? one : many}`;
@@ -46,7 +46,6 @@ export function ProjectProperties({ artefactCount, onClose }: { artefactCount: n
   const r = project.restrictions;
   const kind = (k: string) => records.filter((x) => x.kind === k).length;
   const enabled = r.hasRestrictions ? RESTRICTION_TYPE_META.filter((m) => r.enabledTypes.has(m.key)).map((m) => m.title) : [];
-  const permits = c.permits.map((p) => [PERMIT_TYPE_OPTIONS.find((o) => o.id === p.type)?.label, p.number].filter(Boolean).join(" "));
 
   return (
     <>
@@ -70,15 +69,13 @@ export function ProjectProperties({ artefactCount, onClose }: { artefactCount: n
             title="Identifiers"
             rows={[
               { label: "Object ID prefix", value: meta.objectPrefix },
-              { label: "URI / DOI", value: c.uriDoi },
             ]}
           />
           <Group
             title="Collection"
             rows={[
               { label: "Survey type", value: SURVEY_TYPE_OPTIONS.find((o) => o.id === c.surveyType)?.label ?? "" },
-              { label: "Method", value: COLLECTION_METHOD_OPTIONS.find((o) => o.id === c.collectionMethod)?.label ?? "" },
-              { label: "Permits", value: permits.join(", ") },
+              { label: "Method", value: c.collectionMethods.map((m) => COLLECTION_METHOD_OPTIONS.find((o) => o.id === m)?.label ?? m).join(", ") },
             ]}
           />
           <Group title="Privacy" rows={[{ label: "Restrictions", value: enabled.length > 0 ? enabled.join(", ") : "None" }]} />

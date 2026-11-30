@@ -12,7 +12,7 @@ import { ResultCard } from "@/app/pages/_shared/map-search/result-card";
 import { LIST_STEP, MapResultList } from "@/app/pages/_shared/map-search/result-list";
 import { ScrollFade } from "@/app/pages/_shared/map-search/scroll-fade";
 import { searchOccurrences } from "@/app/pages/_shared/map-search/search-data";
-import { SPECIES_GROUP_COLOR, SPECIES_GROUP_ICON } from "@/app/pages/_shared/map-search/species-group-icons";
+import { LIFE_FORM_COLOR, SPECIES_GROUP_ICON } from "@/app/pages/_shared/map-search/species-group-icons";
 import { SummaryCloseButton, SummaryFacts } from "@/app/pages/_shared/map-search/summary-card-parts";
 import { cx } from "@/utils/cx";
 
@@ -174,14 +174,13 @@ export default function MapListCardPatternPage() {
       </ul>
 
       <h2 className="text-balance">The key</h2>
-      <Section label="Species group">
+      <Section label="Life form">
         <div className="@container">
           <MapLegend
-            title="Species group"
+            title="Life form"
             items={[
-              { id: "mammal", label: "Mammal", color: SPECIES_GROUP_COLOR.Mammal },
-              { id: "bird", label: "Bird", color: SPECIES_GROUP_COLOR.Bird },
-              { id: "plant", label: "Plant", color: SPECIES_GROUP_COLOR.Plant },
+              { id: "flora", label: "Flora", color: LIFE_FORM_COLOR.Flora },
+              { id: "fauna", label: "Fauna", color: LIFE_FORM_COLOR.Fauna },
             ]}
           />
         </div>
