@@ -1,6 +1,5 @@
 "use client";
 
-import { Fragment } from "react";
 import { Edit05 } from "@untitledui/icons";
 import { getLocalTimeZone } from "@internationalized/date";
 import type { DateValue } from "react-aria-components";
@@ -8,11 +7,12 @@ import { ButtonUtility } from "@/components/base/buttons/button-utility";
 import { RecordRow } from "@/app/pages/_shared/record-hero";
 import { FORM_FIELD_WIDTH } from "@/app/pages/_shared/form-row";
 import { cx } from "@/utils/cx";
-import { COLLECTION_METHOD_OPTIONS, FOCUS_AREA_OPTIONS, ROLE_OF_WORK_OPTIONS, SURVEY_TYPE_OPTIONS } from "../data";
+import { collectionMethodLabels, REGISTRATION_SPECIES, ROLE_OF_WORK_OPTIONS, SURVEY_TYPE_OPTIONS } from "../data";
 import { geoExtentSummary } from "../geo-extent-picker";
-import { isGeoExtentComplete, ownerName, ownersOf, type ProjectContact } from "../types";
+import { culturalOf, firstNationsOf, isGeoExtentComplete, officersOf, ownerLabel, ownersOf, type ProjectContact } from "../types";
+import { firstNationsOptions } from "@/app/pages/_shared/dataset-upload/dataset-data";
 import { restrictionsSummaryRows } from "../step-3-privacy-restrictions";
-import { methodologySummary, STEP_TITLES, type FormState, type FormVersion, type SectionId } from "./sections";
+import { acceptedMethodologies, methodologySummary, STEP_TITLES, type FormState, type FormVersion, type SectionId } from "./sections";
 
 // The last section: every answer grouped by step, each row with an Edit link back to its section,
 // and - if anything is still missing - the sections that need attention listed at the top with a
@@ -57,11 +57,11 @@ export function ReviewSection({ state, onEdit, version = 1, dataset }: { state: 
   const person = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
   const roleLabel = d.roleOfWork === "other" ? d.roleOfWorkOther : ROLE_OF_WORK_OPTIONS.find((o) => o.id === d.roleOfWork)?.label;
   const managers = d.projectManagers.map(person).filter(Boolean).join(", ");
-  const focus = c.focusAreas.map((id) => (id === "other" && c.focusAreaOther ? c.focusAreaOther : (FOCUS_AREA_OPTIONS.find((o) => o.id === id)?.label ?? id))).join(", ");
-  const method = COLLECTION_METHOD_OPTIONS.find((o) => o.id === c.collectionMethod)?.label;
+  const method = collectionMethodLabels(c.collectionMethods);
   const surveyType = SURVEY_TYPE_OPTIONS.find((o) => o.id === c.surveyType)?.label;
   const dates = d.startDate ? `${formatDate(d.startDate)} to ${d.endDate ? formatDate(d.endDate) : "ongoing"}` : "";
   const restrictionRows = restrictionsSummaryRows(r);
+  const isFirstNations = firstNationsOf(r) === "restricted";
 
   return (
     <div className={cx(FORM_FIELD_WIDTH, "flex flex-col gap-6")}>
@@ -76,7 +76,6 @@ export function ReviewSection({ state, onEdit, version = 1, dataset }: { state: 
 
       <StepCard title={STEP_TITLES[2]}>
         <SummaryRow label="Geographic extent" value={isGeoExtentComplete(c.geographicExtent) ? geoExtentSummary(c.geographicExtent) : ""} onEdit={() => onEdit("extent")} />
-        <SummaryRow label="Focus areas" value={focus} onEdit={() => onEdit("extent")} />
         <SummaryRow label="Survey type" value={surveyType} onEdit={() => onEdit("method")} />
         <SummaryRow label="Method of data collection" value={method} onEdit={() => onEdit("method")} />
         <SummaryRow label="Methodology" value={c.methodDetails} onEdit={() => onEdit("method")} />
@@ -84,18 +83,35 @@ export function ReviewSection({ state, onEdit, version = 1, dataset }: { state: 
       </StepCard>
 
       <StepCard title={STEP_TITLES[3]}>
-        <SummaryRow label="Restrictions" value={r.hasRestrictions ? "Yes, apply restrictions" : "No restrictions - openly available to every BioData SA user"} onEdit={() => onEdit("restrictions")} />
-        {restrictionRows.map((row) => (
-          <SummaryRow key={row.key} label={row.title} value={row.summary} onEdit={() => onEdit(row.key)} />
-        ))}
+        <SummaryRow label="Data distribution sensitivities" value={r.hasRestrictions ? "Yes, apply sensitivities" : "No sensitivities / restrictions - openly available to every BioData SA user"} onEdit={() => onEdit("restrictions")} />
+        {/* Other restrictions, an Embargo's fields, and Species (answered, not nominated), are on the Data distribution section, which has no section of its own for them. */}
+        {restrictionRows
+          .filter((row) => row.key !== "cultural" || !isFirstNations)
+          .map((row) => (
+            <SummaryRow
+              key={row.key}
+              label={row.key === "species" && r.species.length === 0 ? "Species" : row.title}
+              value={row.summary}
+              onEdit={() => onEdit(row.key === "other" || row.key === "embargo" || (row.key === "species" && r.species.length === 0) ? "restrictions" : row.key)}
+            />
+          ))}
+        <SummaryRow label="First Nations considerations" value={firstNationsSummary(r)} onEdit={() => onEdit("restrictions")} />
       </StepCard>
     </div>
   );
 }
 
 // Version 2: each data owner, then its Project officers row (each person with their role, and which is the primary contact),
-// focus areas under Method and details, no survey type or your role, and one Methodology row (the method, then the
+// the targeted taxon and the methodology under Data collection methodology, no survey type or your role, and one Methodology row (the method, then the
 // methodologies added) with their notes.
+/** First Nations considerations as the review says them: the choice, then the authority it names. */
+function firstNationsSummary(r: FormState["restrictions"]): string {
+  const choice = firstNationsOf(r);
+  const label = firstNationsOptions.find((o) => o.id === choice)?.label ?? "";
+  const authority = choice === "authorised" ? (r.iiaReference ?? "").trim() : choice === "restricted" ? culturalOf(r).authority.trim() : "";
+  return [label, authority].filter(Boolean).join(", ");
+}
+
 function ReviewSectionV2({ state, onEdit, dataset }: { state: FormState; onEdit: (id: SectionId) => void; dataset?: DatasetReview }) {
   const { details: d, collection: c, restrictions: r } = state;
   const person = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
@@ -105,13 +121,17 @@ function ReviewSectionV2({ state, onEdit, dataset }: { state: FormState; onEdit:
   const officers = (people: ProjectContact[]) =>
     people
       .filter((p) => person(p))
-      .map((p) => [person(p), roleOf(p)].filter(Boolean).join(", ") + (p.isPrimary ? " (primary contact)" : ""))
+      .map((p) => [person(p), roleOf(p), p.organisation.trim()].filter(Boolean).join(", ") + (p.isPrimary ? " (primary contact)" : ""))
       .join("; ");
-  const focus = c.focusAreas.map((id) => (id === "other" && c.focusAreaOther ? c.focusAreaOther : (FOCUS_AREA_OPTIONS.find((o) => o.id === id)?.label ?? id))).join(", ");
-  const method = COLLECTION_METHOD_OPTIONS.find((o) => o.id === c.collectionMethod)?.label;
-  const { names, notes } = methodologySummary(c);
+  // Every method the project uses, each with the methodologies chosen under it.
+  const methodology = acceptedMethodologies(c)
+    .map((a) => (a.accepted.length ? `${a.method}: ${a.accepted.join(", ")}` : a.method))
+    .join("; ");
+  const { notes } = methodologySummary(c);
+  const taxa = c.targetedSpeciesIds.map((id) => REGISTRATION_SPECIES.find((s) => s.id === id)?.commonName ?? id).join(", ");
   const dates = d.startDate ? `${formatDate(d.startDate)} to ${d.endDate ? formatDate(d.endDate) : "ongoing"}` : "";
   const restrictionRows = restrictionsSummaryRows(r);
+  const isFirstNations = firstNationsOf(r) === "restricted";
   // Where the data was collected is part of the project's identification at option 2, and part of data collection at option 1.
   const extentRow = <SummaryRow label="Geographic extent" value={isGeoExtentComplete(c.geographicExtent) ? geoExtentSummary(c.geographicExtent) : ""} onEdit={() => onEdit("extent")} />;
 
@@ -122,19 +142,17 @@ function ReviewSectionV2({ state, onEdit, dataset }: { state: FormState; onEdit:
         <SummaryRow label="Abstract" value={d.abstract} onEdit={() => onEdit("basics")} />
         <SummaryRow label="Dates" value={dates} onEdit={() => onEdit("basics")} />
         {owners.map((o, i) => (
-          <Fragment key={o.id}>
-            <SummaryRow label={owners.length > 1 ? `Data owner ${i + 1}` : "Data owner"} value={ownerName(o)} onEdit={() => onEdit("owner")} />
-            <SummaryRow label="Project officers" value={officers(o.officers)} onEdit={() => onEdit("owner")} />
-          </Fragment>
+          <SummaryRow key={o.id} label={owners.length > 1 ? `Data owner ${i + 1}` : "Data owner"} value={ownerLabel(o)} onEdit={() => onEdit("owner")} />
         ))}
+        <SummaryRow label="Project officers" value={officers(officersOf(d))} onEdit={() => onEdit("owner")} />
         {dataset && extentRow}
       </StepCard>
 
       <StepCard title={STEP_TITLES[2]}>
         {!dataset && extentRow}
-        <SummaryRow label="Focus areas" value={focus} onEdit={() => onEdit("method")} />
-        <SummaryRow label="Methodology" value={[method, names].filter(Boolean).join(": ")} onEdit={() => onEdit("method")} />
-        {(c.collectionMethod === "systematic" || c.collectionMethod === "analysis") && notes && <SummaryRow label="Variations, limitations and biases" value={notes} onEdit={() => onEdit("method")} />}
+        <SummaryRow label="Targeted taxon" value={taxa} onEdit={() => onEdit("method")} />
+        <SummaryRow label="Methodology" value={methodology} onEdit={() => onEdit("method")} />
+        {notes && <SummaryRow label="Variations, limitations and biases" value={notes} onEdit={() => onEdit("method")} />}
       </StepCard>
 
       {dataset && (
@@ -146,10 +164,19 @@ function ReviewSectionV2({ state, onEdit, dataset }: { state: FormState; onEdit:
       )}
 
       <StepCard title={STEP_TITLES[3]}>
-        <SummaryRow label="Restrictions" value={r.hasRestrictions ? "Yes, apply restrictions" : "No restrictions - openly available to every BioData SA user"} onEdit={() => onEdit("restrictions")} />
-        {restrictionRows.map((row) => (
-          <SummaryRow key={row.key} label={row.title} value={row.summary} onEdit={() => onEdit(row.key)} />
-        ))}
+        <SummaryRow label="Data distribution sensitivities" value={r.hasRestrictions ? "Yes, apply sensitivities" : "No sensitivities / restrictions - openly available to every BioData SA user"} onEdit={() => onEdit("restrictions")} />
+        {/* Other restrictions, an Embargo's fields, and Species (answered, not nominated), are on the Data distribution section, which has no section of its own for them. */}
+        {restrictionRows
+          .filter((row) => row.key !== "cultural" || !isFirstNations)
+          .map((row) => (
+            <SummaryRow
+              key={row.key}
+              label={row.key === "species" && r.species.length === 0 ? "Species" : row.title}
+              value={row.summary}
+              onEdit={() => onEdit(row.key === "other" || row.key === "embargo" || (row.key === "species" && r.species.length === 0) ? "restrictions" : row.key)}
+            />
+          ))}
+        <SummaryRow label="First Nations considerations" value={firstNationsSummary(r)} onEdit={() => onEdit("restrictions")} />
       </StepCard>
     </div>
   );

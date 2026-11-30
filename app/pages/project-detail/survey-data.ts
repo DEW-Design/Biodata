@@ -20,7 +20,7 @@
 import type { Artefact } from "@/app/pages/_shared/artefact-lightbox";
 import type { GeoExtentValue } from "@/app/pages/project-registration/types";
 import type { SpeciesGroup } from "@/app/pages/_shared/map-search/search-data";
-import { NSX_SPECIES, ibraFor, type FieldType, type TrapEntry } from "./field-schema";
+import { NSX_SPECIES, formatVoucher, ibraFor, type FieldType, type TrapEntry } from "./field-schema";
 import type { LandscapeInputs } from "./landscape";
 import type { VegetationInputs } from "./site-scores/vegetation-condition";
 import type { ConservationSheet } from "./site-scores/scoresheet";
@@ -129,6 +129,10 @@ export interface SurveyRecord {
   blockKm?: number;
   /** Where the record is, as chosen in the location picker (shapefile, drawn shape, list or coordinates). */
   location?: GeoExtentValue;
+  /** An occurrence added under an event: the section ids (Temporal details, Observers, Location information) whose values are the parent
+   *  event's, read from it when the record is shown and never stored on the occurrence (record-rules.ts `resolveInherited`). Present, even
+   *  empty, once the record has been through that flow; absent on every other record, which holds all its own values. */
+  inherits?: string[];
   sections: MetaSection[];
 }
 
@@ -584,8 +588,16 @@ export interface OccurrenceFields extends CommonFields {
   /** NSX code (field-schema.ts NSX_SPECIES). */
   nsx: string;
   status: string;
+  /** The tool or mechanism by which the record was made (the business's list, 1 Dec 2026). Optional: "No method stated" is the list's own way of saying it is not known. */
+  detectionMethod?: string;
+  /** What the physical proof of the record is: one or more (the business's list, 1 Dec 2026). */
+  evidenceOfPresence?: string[];
+  /** The institution rego # when the record has no voucher of its own (a Population, or an Individual without one); a voucher's own `rego` wins. */
+  rego?: string;
   voucher?: {
     type: string;
+    /** Free text, from the institution's numbering ("SAM"). */
+    prefix: string;
     number: string;
     images: string[];
     institution: string;
@@ -595,6 +607,13 @@ export interface OccurrenceFields extends CommonFields {
     determiners: string[];
     transferDate: string;
   };
+}
+
+/** A SAMPLE institution rego # (the designer, 20 Nov 2026: "SAM123, etc."): the South Australian Museum's SAM for fauna, the State Herbarium's AD for flora, and a number made from the record's own id so it
+ *  is the same on every visit. Sample identifiers for the demo, not catalogue numbers (0.3); the field is free text. */
+export function sampleRego(fauna: boolean, seed: string): string {
+  const n = Number(seed.replace(/\D/g, "")) || 0;
+  return `${fauna ? "SAM" : "AD"}${100 + (n % 900)}`;
 }
 
 const list = (items: string[]) => (items.length ? items.join(" | ") : NP);
@@ -610,11 +629,13 @@ export function occurrenceSections(o: OccurrenceFields): MetaSection[] {
         { label: "Occurrence ID", term: "occurrenceID", value: o.code, type: "system" },
         { label: "Legacy sighting #", value: o.legacy, type: "system" },
         { label: "Species seq no.", value: o.seq, type: "system" },
-        { label: "Occurrence name", value: o.name, type: "text" },
         { label: "Description", value: o.description, type: "text" },
         { label: "Taxonomic type", value: o.taxonomicType, type: "select" },
+        { label: "Occurrence name", value: o.name, type: "text" },
         { label: "NSX code & species", term: "scientificName", value: o.nsx, type: "species" },
         { label: "Occurrence status", term: "occurrenceStatus", value: o.status, type: "select" },
+        { label: "Detection method", value: o.detectionMethod ?? NP, type: "select" },
+        { label: "Evidence of presence", value: list(o.evidenceOfPresence ?? []), type: "multi" },
         { label: "Occurrence comment", term: "occurrenceRemarks", value: o.comment, type: "textarea" },
       ],
     },
@@ -627,10 +648,10 @@ export function occurrenceSections(o: OccurrenceFields): MetaSection[] {
             title: "Voucher",
             rows: [
               { label: "Voucher type", value: v?.type ?? NP, type: "select" as const },
-              { label: "Voucher number", term: "catalogNumber", value: v?.number ?? NP, type: "voucher" as const },
+              { label: "Voucher number", term: "catalogNumber", value: v ? formatVoucher(v.prefix, v.number) : NP, type: "voucher" as const },
               { label: "Voucher images", value: json(v?.images ?? []), type: "images" as const },
               { label: "Institution name", term: "institutionCode", value: v?.institution ?? NP, type: "select" as const },
-              { label: "Institution rego #", value: v?.rego ?? NP, type: "select" as const },
+              { label: "Institution rego #", value: v?.rego ?? o.rego ?? NP, type: "text" as const },
               { label: "Determination date", term: "dateIdentified", value: v?.determinationDate ?? NP, type: "date" as const },
               { label: "Determination date accuracy", value: v?.determinationAccuracy ?? NP, type: "vocab" as const },
               { label: "Determiners", term: "identifiedBy", value: list(v?.determiners ?? []), type: "people" as const },
@@ -638,6 +659,10 @@ export function occurrenceSections(o: OccurrenceFields): MetaSection[] {
             ],
           },
         ]
+      : []),
+    // A Population has no voucher of its own, only the institution rego #, a free-text field (designer, 20 Nov 2026).
+    ...(o.type === "Population"
+      ? [{ id: "voucher", title: "Voucher", rows: [{ label: "Institution rego #", value: o.rego ?? NP, type: "text" as const }] }]
       : []),
     recordLocation(o),
     { ...CUSTOM },
@@ -663,7 +688,32 @@ const rowsOf = (labels: (string | [string, FieldType])[], values: Record<string,
     return { label, value: values[label] ?? NP, ...(type ? { type } : {}) };
   });
 
-const SPECIES_SHARED = ["Line", "Life form & desc", "Collection method & desc", "Strata & desc", "Macro habitat & desc", "Micro habitat & desc"];
+/** A record saved in this browser before 1 Dec 2026 (the records a person adds are kept whole, sections and all), read in today's shape: an occurrence's status is one of the two terms (Absent is Not detected; Present but not counted
+ *  is Present, the species was there), and it has the Detection method and Evidence of presence rows after its status; an observation no longer has Collection method. Safe to run again; a record that is already current comes back as it is. */
+export function migrateRecord(record: SurveyRecord): SurveyRecord {
+  if (record.kind === "occurrence") {
+    const OLD_STATUS: Record<string, string> = { Absent: "Not detected", "Present but not counted": "Present" };
+    const NEW_ROWS: MetaRow[] = [
+      { label: "Detection method", value: NP, type: "select" },
+      { label: "Evidence of presence", value: NP, type: "multi" },
+    ];
+    return {
+      ...record,
+      sections: record.sections.map((section) => {
+        const at = section.rows?.findIndex((r) => r.label === "Occurrence status") ?? -1;
+        if (!section.rows || at < 0) return section;
+        const rows = section.rows.map((r) => (r.label === "Occurrence status" && OLD_STATUS[r.value] ? { ...r, value: OLD_STATUS[r.value] } : r));
+        rows.splice(at + 1, 0, ...NEW_ROWS.filter((n) => !rows.some((r) => r.label === n.label)));
+        return { ...section, rows };
+      }),
+    };
+  }
+  if (record.kind === "observation")
+    return { ...record, sections: record.sections.map((section) => (section.rows?.some((r) => r.label === "Collection method & desc") ? { ...section, rows: section.rows.filter((r) => r.label !== "Collection method & desc") } : section)) };
+  return record;
+}
+
+const SPECIES_SHARED = ["Line", "Life form & desc", "Strata & desc", "Macro habitat & desc", "Micro habitat & desc"];
 
 export function observationSections(o: ObservationFields): MetaSection[] {
   const head: MetaRow[] = [
@@ -846,6 +896,7 @@ function occurrence(o: Omit<OccurrenceFields, "code" | "name" | "description" | 
     location: o.locationNote ? undefined : { method: "coordinates", boundary: { id: `pt-${o.id}`, kind: "circle", center: [o.lat, o.lon], radiusKm: 0.01 } },
     sections: occurrenceSections({
       ...o,
+      rego: o.rego ?? sampleRego(o.taxonomicType !== "Flora", o.code),
       name: o.common,
       description: o.description ?? NP,
       startDate: o.date,
@@ -1009,7 +1060,7 @@ const events: SurveyRecord[] = [
 ];
 
 const occurrences: SurveyRecord[] = [
-  occurrence({ id: "oc1", code: "OC00501", type: "Population", parentId: "tr1", common: "Superb Fairywren", nsx: "M03050", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88213", seq: "1", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "Family group foraging in the regrowth along the fire break.", summary: "6 birds" }),
+  occurrence({ id: "oc1", code: "OC00501", type: "Population", parentId: "tr1", common: "Superb Fairywren", nsx: "M03050", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Organism"], legacy: "Sighting - 88213", seq: "1", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "Family group foraging in the regrowth along the fire break.", summary: "6 birds" }),
   occurrence({ id: "oc2", code: "OC00502", type: "Population", parentId: "qr1", common: "South Australian Blue Gum", nsx: "P01937", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88214", seq: "1", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "All stems resprouting from the base after the burn.", summary: "14 stems" }),
   occurrence({ id: "oc3", code: "OC00503", type: "Population", parentId: "qr1", common: "Yacca", nsx: "P04411", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88215", seq: "2", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Maya Dewitt", "Olivia Wyatt"], comment: "Heavy post-fire flowering.", summary: "Cover 10 to 20%" }),
   occurrence({
@@ -1032,26 +1083,27 @@ const occurrences: SurveyRecord[] = [
     locationNote: BANDICOOT_NOTE,
     voucher: {
       type: "Hair sample",
+      prefix: "SAM",
       number: "24518",
       images: ["Hair sample tube.jpg", "Label close-up.jpg"],
       institution: "South Australian Museum",
-      rego: "Mammals",
+      rego: "SAM123",
       determinationDate: "2025-10-20",
       determinationAccuracy: "D",
       determiners: ["Phoenix Baker", "Lana Steiner"],
       transferDate: "2025-10-22",
     },
   }),
-  occurrence({ id: "oc5", code: "OC00505", type: "Population", parentId: "bk1", common: "Common Froglet", nsx: "A00215", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88217", seq: "1", date: "2026-03-18", lat: -35.001, lon: 138.681, observers: ["Lana Steiner"], comment: "Calling from the flooded margins.", summary: "11 to 20 calling males" }),
-  occurrence({ id: "oc6", code: "OC00506", type: "Individual", parentId: "rmb1", common: "Short-beaked Echidna", nsx: "M01002", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88218", seq: "1", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Digging at a termite mound on the creek bank.", summary: "Adult, digging" }),
-  occurrence({ id: "oc7", code: "OC00507", type: "Individual", parentId: "cu1", common: "Common Brushtail Possum", nsx: "M01130", taxonomicType: "Fauna", status: "Present", legacy: "Sighting - 88219", seq: "1", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Feeding in a blue gum canopy.", summary: "Male, 8 m up a blue gum" }),
+  occurrence({ id: "oc5", code: "OC00505", type: "Population", parentId: "bk1", common: "Common Froglet", nsx: "A00215", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Vocalisation"], legacy: "Sighting - 88217", seq: "1", date: "2026-03-18", lat: -35.001, lon: 138.681, observers: ["Lana Steiner"], comment: "Calling from the flooded margins.", summary: "11 to 20 calling males" }),
+  occurrence({ id: "oc6", code: "OC00506", type: "Individual", parentId: "rmb1", common: "Short-beaked Echidna", nsx: "M01002", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Organism", "Diggings"], legacy: "Sighting - 88218", seq: "1", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Digging at a termite mound on the creek bank.", summary: "Adult, digging" }),
+  occurrence({ id: "oc7", code: "OC00507", type: "Individual", parentId: "cu1", common: "Common Brushtail Possum", nsx: "M01130", taxonomicType: "Fauna", status: "Present", detectionMethod: "Spotlighting", evidenceOfPresence: ["Organism"], legacy: "Sighting - 88219", seq: "1", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Feeding in a blue gum canopy.", summary: "Male, 8 m up a blue gum" }),
   occurrence({ id: "oc8", code: "OC00508", type: "Individual", parentId: "qr1", common: "South Australian Blue Gum", nsx: "P01937", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88220", seq: "3", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Tagged tree 7 at the quadrat's north-east corner, monitored for fire recovery.", summary: "Tree 7, 340 mm DBH" }),
 ];
 
 const observations: SurveyRecord[] = [
-  observation({ id: "ob1", code: "OB00501", type: "Population", parentId: "oc1", name: "Fairywren group composition", scientific: "Malurus cyaneus", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "One male in breeding plumage.", summary: "6 birds, 1 breeding male", species: { "Number observed": "6", Line: "1", "Is annual herb?": "No", "Collection method & desc": "OBS", "Strata & desc": "M", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Foraging", "Animal life stage": "Juvenile | Adult", "Planted/Released": "No" } }),
-  observation({ id: "ob2", code: "OB00502", type: "Population", parentId: "oc2", name: "Blue gum stand structure", scientific: "Eucalyptus leucoxylon", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Epicormic resprouting on most stems.", summary: "14 stems, cover class 3", species: { "Number observed": "14", Line: "1", "Is annual herb?": "No", "Life form & desc": "T", "Collection method & desc": "OBS", "Strata & desc": "U", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Co-dominant", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" } }),
-  observation({ id: "ob3", code: "OB00503", type: "Population", parentId: "oc3", name: "Yacca cover and flowering", scientific: "Xanthorrhoea semiplana", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Maya Dewitt"], comment: "Nine flowering spikes in the quadrat.", summary: "Cover class 3, flowering", species: { "Number observed": "32", Line: "1", "Is annual herb?": "No", "Life form & desc": "S", "Collection method & desc": "OBS", "Strata & desc": "G", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Associated", "Plant life stage": "Flowering", "Planted/Released": "No" } }),
+  observation({ id: "ob1", code: "OB00501", type: "Population", parentId: "oc1", name: "Fairywren group composition", scientific: "Malurus cyaneus", date: "2025-10-14", lat: -35.029, lon: 138.719, observers: ["Maya Dewitt"], comment: "One male in breeding plumage.", summary: "6 birds, 1 breeding male", species: { "Number observed": "6", Line: "1", "Is annual herb?": "No", "Strata & desc": "M", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Foraging", "Animal life stage": "Juvenile | Adult", "Planted/Released": "No" } }),
+  observation({ id: "ob2", code: "OB00502", type: "Population", parentId: "oc2", name: "Blue gum stand structure", scientific: "Eucalyptus leucoxylon", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Epicormic resprouting on most stems.", summary: "14 stems, cover class 3", species: { "Number observed": "14", Line: "1", "Is annual herb?": "No", "Life form & desc": "T", "Strata & desc": "U", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Co-dominant", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" } }),
+  observation({ id: "ob3", code: "OB00503", type: "Population", parentId: "oc3", name: "Yacca cover and flowering", scientific: "Xanthorrhoea semiplana", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Maya Dewitt"], comment: "Nine flowering spikes in the quadrat.", summary: "Cover class 3, flowering", species: { "Number observed": "32", Line: "1", "Is annual herb?": "No", "Life form & desc": "S", "Strata & desc": "G", "Macro habitat & desc": "WD", "Cover/abundance & desc": "3", "Association dominance": "Associated", "Plant life stage": "Flowering", "Planted/Released": "No" } }),
   observation({
     id: "ob4",
     code: "OB00504",
@@ -1128,7 +1180,7 @@ const observations: SurveyRecord[] = [
     comment: "Handled for under five minutes, released at the trap.",
     summary: "Female, 780 g, pouch young",
     locationNote: BANDICOOT_NOTE,
-    species: { Line: "1", "Life form & desc": "V", "Collection method & desc": "CAP", "Strata & desc": "G", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Resting", Sex: "F", Regeneration: "No", "Gravid?": "No", Teats: "Lactating", Vagina: "Perforate", "Pouch status": "Pouch young", "No. in pouch": "2 young", "Animal life stage": "Adult", "Planted/Released": "No" },
+    species: { Line: "1", "Life form & desc": "V", "Strata & desc": "G", "Macro habitat & desc": "WD", "Micro habitat & desc": "LL", Activity: "Resting", Sex: "F", Regeneration: "No", "Gravid?": "No", Teats: "Lactating", Vagina: "Perforate", "Pouch status": "Pouch young", "No. in pouch": "2 young", "Animal life stage": "Adult", "Planted/Released": "No" },
     measurements: [
       { type: "Body mass", value: "780", unit: "g" },
       { type: "Head-body length", value: "312", unit: "mm" },
@@ -1136,8 +1188,8 @@ const observations: SurveyRecord[] = [
     ],
   }),
   observation({ id: "ob7", code: "OB00507", type: "Population", parentId: "oc5", name: "Froglet chorus count", scientific: "Crinia signifera", date: "2026-03-18", lat: -35.001, lon: 138.681, observers: ["Lana Steiner"], comment: "Five-minute call count; water 13.5 °C.", summary: "Chorus class 2 (11 to 20 males)", species: { "Number observed": "15", Line: "1", "Is annual herb?": "No", "Life form & desc": "V", "Collection method & desc": "HRD", "Strata & desc": "G", "Macro habitat & desc": "RP", Activity: "Calling", "Animal life stage": "Adult", "Planted/Released": "No" } }),
-  observation({ id: "ob8", code: "OB00508", type: "Individual", parentId: "oc6", name: "Echidna sighting", scientific: "Tachyglossus aculeatus", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Not handled.", summary: "Adult, digging", species: { Line: "1", "Life form & desc": "V", "Collection method & desc": "OBS", "Strata & desc": "G", "Macro habitat & desc": "RP", "Micro habitat & desc": "LG", Activity: "Digging", Sex: "U", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [{ type: "Distance from observer", value: "6", unit: "m" }] }),
-  observation({ id: "ob9", code: "OB00509", type: "Individual", parentId: "oc7", name: "Possum spotlight sighting", scientific: "Trichosurus vulpecula", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Spotlighting from the track.", summary: "Male, 8 m up a blue gum", species: { Line: "1", "Life form & desc": "V", "Collection method & desc": "OBS", "Strata & desc": "U", "Macro habitat & desc": "RP", "Micro habitat & desc": "CA", Activity: "Foraging", Sex: "M", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [
+  observation({ id: "ob8", code: "OB00508", type: "Individual", parentId: "oc6", name: "Echidna sighting", scientific: "Tachyglossus aculeatus", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Not handled.", summary: "Adult, digging", species: { Line: "1", "Life form & desc": "V", "Strata & desc": "G", "Macro habitat & desc": "RP", "Micro habitat & desc": "LG", Activity: "Digging", Sex: "U", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [{ type: "Distance from observer", value: "6", unit: "m" }] }),
+  observation({ id: "ob9", code: "OB00509", type: "Individual", parentId: "oc7", name: "Possum spotlight sighting", scientific: "Trichosurus vulpecula", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Spotlighting from the track.", summary: "Male, 8 m up a blue gum", species: { Line: "1", "Life form & desc": "V", "Strata & desc": "U", "Macro habitat & desc": "RP", "Micro habitat & desc": "CA", Activity: "Foraging", Sex: "M", "Animal life stage": "Adult", "Planted/Released": "No" }, measurements: [
     { type: "Height in tree", value: "8", unit: "m" },
     { type: "Eyeshine distance", value: "25", unit: "m" },
   ] }),
@@ -1154,7 +1206,7 @@ const observations: SurveyRecord[] = [
     observers: ["Olivia Wyatt"],
     comment: "Canopy recovering after the 2024 burn; heavy epicormic regrowth on the trunk.",
     summary: "Crown extent 62%, DBH 340 mm",
-    species: { Line: "1", "Life form & desc": "T", "Collection method & desc": "OBS", "Strata & desc": "U", "Macro habitat & desc": "WD", "Association dominance": "Co-dominant", Regeneration: "Yes", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" },
+    species: { Line: "1", "Life form & desc": "T", "Strata & desc": "U", "Macro habitat & desc": "WD", "Association dominance": "Co-dominant", Regeneration: "Yes", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" },
     treeHealth: {
       "Crown extent": "62",
       "Crown density": "45",

@@ -16,10 +16,10 @@
 //  - Project records: every event, occurrence and observation in a tree or a table, beside a record
 //    inspector that shows the selected record's metadata grouped by Darwin Core class
 //    (records-explorer.tsx, record-inspector.tsx).
-//  - Species: every species recorded in the project, with where and when.
+//  - Species: every species recorded in the project, with where and when. (Hidden for now, 19 Nov 2026: its tab and content are commented out below.)
 //  - Datasets (30 Oct 2026): every upload to this project, the one in progress with its pre-flight validation, and each dataset's own page
 //    (`?view=datasets&dataset=<id>`, datasets-view.tsx), whose Back link returns here (`?tab=datasets`).
-//  - Artefacts and attachments: every file attached to a record, each linked back to its record.
+//  - Attachments: every file attached to a record, each linked back to its record.
 //
 // The Overview tab (called Project until 26 Oct 2026) opens with the project's own cards. It had a "Project at a glance" section above them (a Datasets card over a records card);
 // the designer removed it as a double-up of the tabs' counts and the header.
@@ -28,7 +28,7 @@
 // in the inspector, through one shared card and edit flow (editable-section.tsx). Edits are kept for
 // the session (edit-store.tsx).
 
-import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -38,7 +38,10 @@ import {
   TabPanel,
   Tabs as ContentTabs,
 } from "@/components/application/tabs/tabs";
-import { ArrowNarrowRight, Database01, Feather, Grid01, Lock01, Paperclip, Upload01, UploadCloud02 } from "@untitledui/icons";
+// `Feather` (the Species tab's icon) is left out while that tab is hidden.
+import { ProjectAuditTab } from "./project-audit-tab";
+import { ownersAndPeople, useSeesContacts } from "./people-summary";
+import { ArrowNarrowRight, ClockRewind, Database01, Grid01, Lock01, Paperclip, Upload01, UploadCloud02 } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { BadgeWithDot } from "@/components/base/badges/badges";
 import { AlertFullWidth } from "@/components/application/alerts/alerts";
@@ -55,16 +58,21 @@ import { BulkAttachModal } from "./bulk-attach-modal";
 import { DatasetScreen, DatasetSwitcher, DatasetsTab, useProjectDatasetCount } from "./datasets-view";
 import { ReviewScreen, useLiveEntries, useReviewItems } from "./review-view";
 import { useCanReview } from "./field-notes";
-import { allFiles, recordFieldKeys, useFieldNotes } from "./field-notes-store";
+import { PROJECT_FIELD_KEY, allFiles, recordFieldKeys, useFieldNotes } from "./field-notes-store";
 import { useFeatureAccess } from "@/lib/use-feature-access";
 import { useUserRole } from "@/lib/use-user-role";
 import { useRoleHref } from "@/lib/use-role-href";
 import { navForRole, keyHref, type NavNode } from "@/lib/registered-user-nav";
 import { ProjectTab, formatDay, hasRestrictionToAdd, type ProjectTabHandle } from "./project-tab";
-import { SpeciesView, useProjectSpecies } from "./species-view";
+// import { SpeciesView, useProjectSpecies } from "./species-view"; // The Species tab is hidden for now.
 import { ProjectSwitcher } from "@/app/pages/_shared/project-switcher";
 import { HeroMeta, RecordBackLink, RecordHero } from "@/app/pages/_shared/record-hero";
 import { EditStoreProvider, useEditStore } from "./edit-store";
+import { speciesIdsNeedingNomination, speciesNominationNeeded } from "@/app/pages/project-registration/step-3-privacy-restrictions";
+import { NOMINATION_ROOT, projectNomination, projectNominationState } from "@/app/pages/_shared/nominations/nomination-data";
+import { useNominations } from "@/app/pages/_shared/nominations/nomination-store";
+import { useCanOpen } from "@/lib/use-can-open";
+import { useDatasets } from "@/app/pages/_shared/dataset-upload/dataset-store";
 import { ADELAIDE_HILLS_ID, adelaideHillsSeed, exploreProject, seedFromExplore, type ProjectSeed } from "./project-seed";
 import {
   RecordsExplorer,
@@ -78,9 +86,11 @@ import { uploadPath } from "@/app/pages/_shared/project-routes";
 import { useCreateContext, type CreateContext } from "@/lib/create-context";
 import type { FilterSelection } from "@/app/pages/_shared/list-filter";
 import { ownerName, ownersOf } from "@/app/pages/project-registration/types";
+import { REGISTRATION_SPECIES } from "@/app/pages/project-registration/data";
 
-type DetailTab = "project" | "records" | "species" | "datasets" | "artefacts";
-const isDetailTab = (v: string | null): v is DetailTab => v === "project" || v === "records" || v === "species" || v === "datasets" || v === "artefacts";
+// "species" is out of the tabs while the Species tab is hidden, so a link with `?tab=species` opens the default tab and not an empty one.
+type DetailTab = "project" | "records" | /* "species" | */ "datasets" | "artefacts" | "audit";
+const isDetailTab = (v: string | null): v is DetailTab => v === "project" || v === "records" || v === "datasets" || v === "artefacts" || v === "audit";
 
 function ProjectHero({ onUploadAttachments }: { onUploadAttachments: () => void }) {
   const { project, meta } = useEditStore();
@@ -193,11 +203,14 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
   const { project, records, recordById, meta, canEdit } = useEditStore();
   // Datasets are the uploaders' and the admins' (the roles that can upload a dataset): a visitor who is not signed in does not see them, as the Datasets card never showed for them.
   const canSeeDatasets = useFeatureAccess("datasetUpload");
+  // The project's audit log is for the people who own the project or are on its team, and the admins (the designer, 1 Dec 2026: "audit log only visible to ones that own the project or are on the project team"), the same
+  // people who see its contacts: whoever created it, or is named on it.
+  const { sees: canSeeAudit } = useSeesContacts(meta.contributor, [...ownersAndPeople(project.details).people.map((p) => p.name), ...project.details.projectManagers.map((m) => `${m.firstName} ${m.lastName}`)]);
   const searchParams = useSearchParams();
   const datasetParam = searchParams.get("dataset");
   // A tab can be asked for by address (`?tab=datasets`), and the old address of the Datasets page (`?view=datasets`) is the Datasets tab.
   const requestedTab = searchParams.get("tab") ?? (searchParams.get("view") === "datasets" && !datasetParam ? "datasets" : null);
-  const askedFor = (v: string | null): v is DetailTab => isDetailTab(v) && (v !== "datasets" || canSeeDatasets);
+  const askedFor = (v: string | null): v is DetailTab => isDetailTab(v) && (v !== "datasets" || canSeeDatasets) && (v !== "audit" || canSeeAudit);
   // A project with no records yet (one just created through Add Project) opens on Project records, whose empty state offers
   // the two ways to start: upload a dataset or add a record (the designer, 16 Oct 2026). Every other project opens on Overview.
   const [bulkAttach, setBulkAttach] = useState(false);
@@ -214,7 +227,7 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
   const [recordFilter, setRecordFilter] = useState<FilterSelection>({});
   const [recordsView, setRecordsView] = useState<RecordsView>("tree");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const species = useProjectSpecies();
+  // const species = useProjectSpecies(); // The Species tab is hidden for now.
   // Reviewing flagged concepts is an admin's job (BioData Admin, Privileged Admin). It is management
   // work, not a view of the records, so it is its own screen (`?view=review`, same route so the
   // session's edits stay), opened from a banner in Project records or from the admin's Home.
@@ -225,6 +238,25 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
   const reviewItem = searchParams.get("item");
   // One dataset's own page (datasets-view.tsx): its own view on the same route, like review. Its Back link returns to the Datasets tab.
   const viewingDataset = !reviewing && canSeeDatasets && searchParams.get("view") === "datasets" && !!datasetParam;
+  // The tab is in the address (`?tab=`), so a refresh, a reload and a copied link open the tab the person was on, not Overview (the designer, 1 Dec 2026). It is written when the tab changes, whatever changed it: the tabs, an
+  // Add menu item that opens one, Back from a dataset or a review. It replaces the entry (the back button is not a trail of tabs) and keeps every other parameter, the role included. The one-time "go to" parameters
+  // (`record`, `field`) go when the person leaves Project records: they open a record there and would take a refresh off the tab chosen since. Not while a dataset or a review is on screen (their own views of this route), and not on
+  // arrival: the tab the page opened on came from the address or the default, and an address that arrived with `record` keeps it.
+  const writtenTab = useRef(detailTab);
+  useEffect(() => {
+    if (reviewing || viewingDataset || writtenTab.current === detailTab) return;
+    writtenTab.current = detailTab;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tab") === detailTab) return;
+    url.searchParams.set("tab", detailTab);
+    // They go when the person leaves Project records; an address that opened a record there (the page moves to Project records itself) keeps them, so a refresh opens it again.
+    if (detailTab !== "records") {
+      url.searchParams.delete("record");
+      url.searchParams.delete("field");
+    }
+    // The write comes back through the block above as the tab already shown, which changes nothing.
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [detailTab, reviewing, viewingDataset]);
   const datasetsHref = roleHref(withQuery(basePath, "tab=datasets"));
   const datasetHref = (id: string) => roleHref(withQuery(basePath, `view=datasets&dataset=${encodeURIComponent(id)}`));
   // The review returns to where it was opened from (`&from=`): the Overview tab (the lab's
@@ -235,18 +267,20 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
     setDetailTab(reviewFrom);
     router.push(roleHref(basePath));
   };
-  // Artefacts and attachments belong to a property: every file attached to a field, from the
+  // Attachments belong to a property: every file attached to a field, from the
   // persisted field-notes store, shaped for the shared artefact viewer.
   const notes = useFieldNotes();
   const artefacts = useMemo(
     () =>
       allFiles(notes).flatMap(({ recordId, key, file }) => {
+        // On the project as a whole: the project stands in for the record.
+        if (recordId === meta.id && key === PROJECT_FIELD_KEY) return [fieldArtefact({ recordId, key, file }, { name: project.details.shortTitle, type: "Project", code: meta.code }, meta)];
         const rec = recordById(recordId);
         // Only files on a field the record still has.
         if (!rec || !recordFieldKeys(rec).has(key)) return [];
         return [fieldArtefact({ recordId, key, file }, rec, meta)];
       }),
-    [notes, recordById, meta],
+    [notes, recordById, meta, project.details.shortTitle],
   );
   const projectTitle = project.details.shortTitle;
   const activeSectionNode =
@@ -269,6 +303,8 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
   // A counter, not a timestamp, so opening the same field twice still counts as a new jump.
   const [focusSeq, setFocusSeq] = useState(0);
   const openRecord = (id: string, fieldKey?: string) => {
+    // An attachment on the project as a whole goes to the project's own tab.
+    if (id === meta.id) return setDetailTab("project");
     setRecordFilter({});
     setSelectedId(id);
     setDetailTab("records");
@@ -292,6 +328,37 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
   const onProjectPage = activeSection === "Projects" && !reviewing && !viewingDataset;
   const canAddRestriction = canEdit && hasRestrictionToAdd(project.restrictions) && !cardEditing;
   const uploadHref = roleHref(uploadPath(meta.id));
+  const canOpenNominate = useCanOpen()("/pages/nominations/new");
+  // The same notice when a dataset of this project names species the statewide list does not cover (1 Dec 2026: "exact same experience as the one for project creation").
+  const datasets = useDatasets();
+  const datasetNeedsNomination = datasets.some((d) => d.projectId === meta.id && d.speciesNominationNeeded);
+  // The nomination form opens on the species the banner names (the designer, 1 Dec 2026: "if brown toadlet chosen, when i click on open nomination form - then pre-select all my sensitive species"). The form takes one species
+  // per nomination, so with several it opens on the first one that has no open nomination yet, and the next click goes on to the next. The project's own species are ids; a dataset names them by common name.
+  const nominations = useNominations();
+  const nominationSpeciesIds = [
+    ...new Set([
+      ...speciesIdsNeedingNomination(project.restrictions),
+      ...datasets.filter((d) => d.projectId === meta.id && d.speciesNominationNeeded).flatMap((d) => (d.nominationSpecies ?? []).flatMap((name) => REGISTRATION_SPECIES.find((s) => s.commonName === name)?.id ?? [])),
+    ]),
+  ];
+  // Where each species stands, from the latest nomination made from this project for it (the designer, 1 Dec 2026: once a species has been nominated, the page says where it stands): to nominate, with the panel (under review),
+  // returned, rejected; an accepted one is restricted and is not listed. The form opens on the project it is for, so the nomination can be found from here.
+  const nameOf = (id: string) => REGISTRATION_SPECIES.find((s) => s.id === id)?.commonName ?? id;
+  const stateOf = (id: string) => projectNominationState(projectNomination(nominations, meta.id, id));
+  const nominateHrefFor = (id?: string) =>
+    roleHref(`/pages/nominations/new?${id ? `species=${encodeURIComponent(id)}&` : ""}project=${encodeURIComponent(meta.id)}&code=${encodeURIComponent(meta.code)}&title=${encodeURIComponent(project.details.shortTitle)}`);
+  const toNominate = nominationSpeciesIds.filter((id) => ["none", "draft"].includes(stateOf(id)));
+  const withPanel = nominationSpeciesIds.filter((id) => stateOf(id) === "pending");
+  const returned = nominationSpeciesIds.filter((id) => stateOf(id) === "returned");
+  const rejected = nominationSpeciesIds.filter((id) => stateOf(id) === "rejected");
+  const nominationRecord = (id: string) => roleHref(`${NOMINATION_ROOT}/${projectNomination(nominations, meta.id, id)?.id}`);
+  // The first that has no nomination yet, else the first draft, so the next click goes on to the next one.
+  const speciesToNominate = toNominate.find((id) => stateOf(id) === "none") ?? toNominate[0];
+  const nominateHref = speciesToNominate && stateOf(speciesToNominate) === "draft" ? nominationRecord(speciesToNominate) : nominateHrefFor(speciesToNominate);
+  const listOf = (ids: string[]) => new Intl.ListFormat("en-AU", { style: "long", type: "conjunction" }).format(ids.map(nameOf));
+  // Closed for the rest of the visit (the page banner's rule): it comes back on the next visit while the nomination is still to be made.
+  const [closedNotices, setClosedNotices] = useState<Set<string>>(new Set());
+  const closeNotice = (key: string) => setClosedNotices((c) => new Set([...c, key]));
   // Picking one. The tab is on screen before its view is asked to start something (`flushSync`), so the view is there to ask.
   const onAdd = useCallback(
     (id: string, type?: string) => {
@@ -316,13 +383,14 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
       title: "This project",
       replaces: ["dataset"],
       onAction: onAdd,
+      // Grouped by what they are (the designer, 1 Dec 2026: "these could be grouped better"): what is added to the project itself, named as the actions they are (the designer: "upload a dataset, add attachment(s), add a restriction"), then its records (each with its types beside it).
       items: [
-        ...(canSeeDatasets ? [{ id: "dataset", label: "Dataset", icon: Upload01 }] : []),
-        { id: "attachments", label: "Attachments", icon: Paperclip },
+        ...(canSeeDatasets ? [{ id: "dataset", label: "Upload a dataset", icon: Upload01 }] : []),
+        { id: "attachments", label: "Add attachment(s)", icon: Paperclip },
+        ...(canAddRestriction ? [{ id: "restriction", label: "Add a restriction", icon: Lock01 }] : []),
         ...kinds
           .filter((kind) => options.some((o) => o.kind === kind))
-          .map((kind) => ({ id: kind, label: KIND_PLURAL[kind], icon: kindShape(kind), children: options.filter((o) => o.kind === kind).map((o) => ({ id: o.type, label: o.type })) })),
-        ...(canAddRestriction ? [{ id: "restriction", label: "Restriction", icon: Lock01 }] : []),
+          .map((kind) => ({ id: kind, label: KIND_PLURAL[kind], icon: kindShape(kind), group: "Records in this project", children: options.filter((o) => o.kind === kind).map((o) => ({ id: o.type, label: o.type })) })),
       ],
     };
   }, [onProjectPage, canEdit, canSeeDatasets, canAddRestriction, onAdd]);
@@ -437,6 +505,111 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
 
                   {notice && <div className="px-6 pt-4">{notice}</div>}
 
+                  {/* A Completed project still takes datasets (the designer, 20 Nov 2026: "Project completed, but open for dataset uploads"): said once, under the card, to a role that can upload (4.6 item 3, 3.15). */}
+                  {project.status === "Completed" && canEdit && (
+                    <div className="px-6 pt-4">
+                      <AlertFullWidth
+                        contained
+                        inline
+                        color="gray"
+                        actionType="link"
+                        title="Project completed,"
+                        description="but still open for dataset uploads"
+                        confirmLabel="Upload dataset"
+                        onConfirm={() => router.push(uploadHref)}
+                      />
+                    </div>
+                  )}
+
+                  {/* A species restriction and where its nomination stands (the designer, 1 Dec 2026): the person said, on Add Project, that the species already restricted statewide do not cover their concerns. Said under the card,
+                      like the Completed notice, to a role that can add to the project and open the form (3.15): to nominate (yellow), with the panel (the primary colour, the restriction stays under review), returned for more
+                      information (yellow), not accepted (gray, with the reason, and the way to nominate again). An accepted species is restricted: no notice, and the Overview says so. */}
+                  {canEdit && canOpenNominate && (
+                    <>
+                      {!closedNotices.has("needs") && (toNominate.length > 0 || (nominationSpeciesIds.length === 0 && (speciesNominationNeeded(project.restrictions) || datasetNeedsNomination))) && (
+                        <div className="px-6 pt-4">
+                          {/* A real button, not a link in the alert's colour (the designer, 1 Dec 2026: "very easy to miss", "wrong hover state"), and a close control. The title names the species. */}
+                          <AlertFullWidth
+                            contained
+                            inline
+                            color="warning"
+                            actionType="button"
+                            actionColor="secondary"
+                            actionSize="xs"
+                            confirmIcon={ArrowNarrowRight}
+                            confirmIconPosition="trailing"
+                            hideDismissButton
+                            onClose={() => closeNotice("needs")}
+                            title={toNominate.length > 0 ? `${listOf(toNominate)} ${toNominate.length === 1 ? "needs" : "need"} a nomination.` : "Some species need a nomination."}
+                            description={`Fill out the sensitive species nomination form so the panel can review ${toNominate.length === 1 ? "it" : "them"}.`}
+                            confirmLabel={speciesToNominate && stateOf(speciesToNominate) === "draft" ? "Continue the nomination" : "Open the nomination form"}
+                            onConfirm={() => router.push(nominateHref)}
+                          />
+                        </div>
+                      )}
+                      {withPanel.length > 0 && !closedNotices.has("panel") && (
+                        <div className="px-6 pt-4">
+                          <AlertFullWidth
+                            contained
+                            inline
+                            color="brand"
+                            actionType="button"
+                            actionColor="secondary"
+                            actionSize="xs"
+                            confirmIcon={ArrowNarrowRight}
+                            confirmIconPosition="trailing"
+                            hideDismissButton
+                            onClose={() => closeNotice("panel")}
+                            title={`${listOf(withPanel)} ${withPanel.length === 1 ? "is" : "are"} with the sensitive species panel.`}
+                            description="The restriction stays under review until the panel decides."
+                            confirmLabel="View nomination"
+                            onConfirm={() => router.push(nominationRecord(withPanel[0]))}
+                          />
+                        </div>
+                      )}
+                      {returned.length > 0 && !closedNotices.has("returned") && (
+                        <div className="px-6 pt-4">
+                          <AlertFullWidth
+                            contained
+                            inline
+                            color="warning"
+                            actionType="button"
+                            actionColor="secondary"
+                            actionSize="xs"
+                            confirmIcon={ArrowNarrowRight}
+                            confirmIconPosition="trailing"
+                            hideDismissButton
+                            onClose={() => closeNotice("returned")}
+                            title={`The panel needs more information on ${listOf(returned)}.`}
+                            description={projectNomination(nominations, meta.id, returned[0])?.decisionNote || "Open the nomination, add what it asks for and send it again."}
+                            confirmLabel="Open the nomination"
+                            onConfirm={() => router.push(nominationRecord(returned[0]))}
+                          />
+                        </div>
+                      )}
+                      {rejected.length > 0 && !closedNotices.has("rejected") && (
+                        <div className="px-6 pt-4">
+                          <AlertFullWidth
+                            contained
+                            inline
+                            color="gray"
+                            actionType="button"
+                            actionColor="secondary"
+                            actionSize="xs"
+                            confirmIcon={ArrowNarrowRight}
+                            confirmIconPosition="trailing"
+                            hideDismissButton
+                            onClose={() => closeNotice("rejected")}
+                            title={`The panel did not accept the nomination for ${listOf(rejected)}.`}
+                            description={`${projectNomination(nominations, meta.id, rejected[0])?.decisionNote ? `${projectNomination(nominations, meta.id, rejected[0])?.decisionNote} ` : ""}You can nominate again.`}
+                            confirmLabel="Nominate again"
+                            onConfirm={() => router.push(nominateHrefFor(rejected[0]))}
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+
                   <ContentTabs
                     selectedKey={detailTab}
                     onSelectionChange={(key) => setDetailTab(key as DetailTab)}
@@ -455,25 +628,30 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
                         icon={Database01}
                         badge={records.length}
                       />
+                      {/* The Species tab is hidden for now (19 Nov 2026). To bring it back: restore this tab and its panel below, the `Feather` import, the `species-view`
+                          import, `const species`, and "species" in `DetailTab` and `isDetailTab`.
                       <Tab
                         id="species"
                         label="Species"
                         icon={Feather}
                         badge={species.length}
                       />
+                      */}
                       {canSeeDatasets && <Tab id="datasets" label="Datasets" icon={UploadCloud02} badge={datasetCount} />}
                       <Tab
                         id="artefacts"
-                        label="Artefacts and attachments"
+                        label="Attachments"
                         icon={Paperclip}
                         badge={artefacts.length}
                       />
+                      {/* The project's own audit log (the designer, 1 Dec 2026), to its owner, its team and the admins. */}
+                      {canSeeAudit && <Tab id="audit" label="Audit Log" icon={ClockRewind} />}
                     </TabList>
 
                     <TabPanel id="project" className="pt-6">
                       {/* One sheet, as the designer's frame (30 Oct 2026): the Overview open, "Data collection and methodology" and "Privacy and restrictions" closed under their headings, each opening in place.
                           The header already shows the status and the dates, so the details card does not repeat them (4.3). */}
-                      <ProjectTab ref={overviewRef} onEditingChange={setCardEditing} layout="v3" sheet repeatHeaderFacts={false} disclosure />
+                      <ProjectTab ref={overviewRef} onEditingChange={setCardEditing} layout="v3" sheet repeatHeaderFacts={false} disclosure summary />
                     </TabPanel>
 
                     <TabPanel id="records" className="flex flex-col gap-4 pt-4">
@@ -501,9 +679,11 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
                       />
                     </TabPanel>
 
+                    {/* The Species tab's content, hidden with its tab.
                     <TabPanel id="species" className="pt-6">
                       <SpeciesView onOpenRecord={(id) => openRecord(id)} />
                     </TabPanel>
+                    */}
 
                     {canSeeDatasets && (
                       <TabPanel id="datasets" className="pt-6">
@@ -519,6 +699,11 @@ function ProjectDetail({ basePath, notice }: ProjectDetailTemplateProps) {
                         onUploadAttachments={() => setBulkAttach(true)}
                       />
                     </TabPanel>
+                    {canSeeAudit && (
+                      <TabPanel id="audit" className="pt-6">
+                        <ProjectAuditTab />
+                      </TabPanel>
+                    )}
                     {/* The Project access tab (25 Oct 2026) was archived on 16 Nov 2026: not a tranche 1 feature, not in the approved
                         wireframes or the BRD. The idea stays in the project-access lab. */}
                   </ContentTabs>
