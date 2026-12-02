@@ -127,9 +127,7 @@ export function ExtentBlock({ c, mapClass = "h-64", fixedLabel = true }: { c: Co
       {c.hasExtent ? (
         <>
           {c.boundary && (
-            <div className={cx("overflow-hidden rounded-xl border border-secondary", mapClass)}>
-              <ExpandableMap title="Geographic extent" boundaries={[{ ...c.boundary, id: "project-extent" }]} onBoundaryAdd={() => {}} activeDrawTool={null} onDrawToolChange={() => {}} className="size-full" />
-            </div>
+            <ExpandableMap title="Geographic extent" boundaries={[{ ...c.boundary, id: "project-extent" }]} onBoundaryAdd={() => {}} activeDrawTool={null} onDrawToolChange={() => {}} className={mapClass} />
           )}
           <p className="text-sm text-primary">{c.extentText}</p>
           {c.centre && (
@@ -156,27 +154,27 @@ export const Chip = ({ children }: { children: ReactNode }) => (
 export function FocusBlock({ c }: { c: Content }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label>Focus areas</Label>
-      <div className="flex flex-wrap gap-1.5">
-        {c.focus.map((f) => (
-          <Chip key={f}>{f}</Chip>
-        ))}
-      </div>
+      <Label>Targeted taxon</Label>
+      {c.taxa.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {c.taxa.map((t) => (
+            <Chip key={t}>{t}</Chip>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-quaternary">Not provided</p>
+      )}
     </div>
   );
 }
 
+/** The permit numbers of the project's datasets, rolled up (read only: they are entered on a dataset). Nothing when there is none. */
 export function PermitsBlock({ c }: { c: Content }) {
-  if (c.permits.length === 0 && !c.uriDoi) return null;
+  if (c.permitNumbers.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label>Permits and identifiers</Label>
-      <ul className="flex flex-col gap-1 text-sm text-primary">
-        {c.permits.map((p) => (
-          <li key={p}>{p}</li>
-        ))}
-        {c.uriDoi && <li>{c.uriDoi}</li>}
-      </ul>
+      <Label>{c.permitNumbers.length > 1 ? "Permit numbers" : "Permit number"}</Label>
+      <p className="text-sm text-primary">{c.permitNumbers.join(", ")}</p>
     </div>
   );
 }

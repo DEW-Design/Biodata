@@ -126,10 +126,11 @@ export const roleAccessMatrix: Record<FeatureKey, UserRole[]> = {
   // The Data ingestion stress test (/pages/data-ingestion-stress-test): a tool that reads a file against the record model. Registered
   // users and above (the designer, 30 Oct 2026); a signed-out visitor sees the section's restriction.
   ingestionStressTest: ["registered-user", "privileged-user", "privileged-admin", "biodata-user"],
-  // A person's details (name, role, team, email, phone) on the project page's Published by and Project managers cards. DEW only: under
-  // the DEW privacy standard, information about a person is not shared outside DEW (the designer, 11 Nov 2026). Everyone else sees the
-  // data owner's organisation and no one in it. The admin bypass passes both admin roles.
-  personDetails: ["biodata-user"],
+  // A person's details (name, role, email, phone) on the project page's Overview. Admins only here (the admin bypass passes both admin roles): the project's own
+  // team sees them too, but that is a fact about one project, not a role, so `useSeesContacts` (app/pages/project-detail/people-summary.tsx) adds it. Every other
+  // role, DEW's BioData User included, sees the data owner's organisation and no one in it (the designer, 1 Dec 2026: "Only I and the admin can see them. I can't see
+  // other project contacts that have not been created by me and if I'm not part of the team on that particular project"; before, 11 Nov 2026, it was DEW's BioData User).
+  personDetails: [],
 };
 
 /**

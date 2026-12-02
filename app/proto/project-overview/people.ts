@@ -171,12 +171,9 @@ export function projectOf(kind: Kind): ProjectState {
       details,
       collection: {
         ...c,
-        focusAreas: ["biological", "water"],
-        focusAreaOther: "",
         methodologies: (c.methodologies ?? []).slice(0, 1),
         methodDetails: c.methodologies?.[0]?.id ?? "",
         limitationsAndBiases: c.methodologies?.[0]?.note ?? "",
-        permits: [{ id: 1, type: "scientific-research", number: "SA-2025-0142" }],
       },
       restrictions: { ...r, enabledTypes: new Set(["embargo"]), species: [], locations: [] },
       status: "Active",
@@ -185,7 +182,7 @@ export function projectOf(kind: Kind): ProjectState {
   if (kind === "minimal") {
     return {
       details: { ...details, sameAsShortTitle: true, fullTitle: "" },
-      collection: { ...c, focusAreas: ["biological"], focusAreaOther: "", collectionMethod: "incidental", methodologies: [], methodDetails: "", limitationsAndBiases: "", permits: [], uriDoi: "" },
+      collection: { ...c, targetedSpeciesIds: [], collectionMethods: ["incidental"], methodologies: [], methodDetails: "", limitationsAndBiases: "" },
       restrictions: { ...r, hasRestrictions: false, enabledTypes: new Set() },
       status: "Active",
     };

@@ -23,7 +23,7 @@ import { STEP_TITLES } from "@/app/pages/project-registration/option-2/sections"
 import { ownersOf, ownerName, type DataOwner } from "@/app/pages/project-registration/types";
 import { useFeatureAccess } from "@/lib/use-feature-access";
 import { cx } from "@/utils/cx";
-import { AbstractBlock, Chapter, Chip, ExtentBlock, FocusBlock, Label, MethodologyBlock, NotProvided, OwnerCard, OwnersOnly, PermitsBlock, RestrictionsBlock } from "./blocks";
+import { AbstractBlock, Chapter, Chip, ExtentBlock, FocusBlock, Label, MethodologyBlock, OwnerCard, OwnersOnly, PermitsBlock, RestrictionsBlock } from "./blocks";
 import { contentOf } from "./content";
 import { countLine, peopleOf, sortPeople, type Person } from "./people";
 import { PeoplePanel } from "./people-ui";
@@ -126,7 +126,6 @@ export function BriefingOverview({ notActive }: { notActive: Set<number> }) {
           <div className="flex flex-col gap-6">
             <FocusBlock c={c} />
             <PermitsBlock c={c} />
-            <NotProvided items={c.notProvided} />
           </div>
         </div>
         <MethodologyBlock c={c} />
@@ -155,7 +154,6 @@ export function MapLedOverview({ notActive }: { notActive: Set<number> }) {
             <FocusBlock c={c} />
             <MethodologyBlock c={c} />
             <PermitsBlock c={c} />
-            <NotProvided items={c.notProvided} />
           </Chapter>
           <Chapter title={STEP_TITLES[3]}>
             <RestrictionsBlock c={c} />
@@ -217,7 +215,7 @@ export function FoldedOverview({ notActive }: { notActive: Set<number> }) {
         peek={
           <div className="grid gap-x-8 gap-y-4 sm:grid-cols-3">
             <Peek label="Geographic extent">{c.hasExtent ? c.extentText : "Not provided"}</Peek>
-            <Peek label="Focus areas">{c.focus.join(", ")}</Peek>
+            <Peek label="Targeted taxon">{c.taxa.join(", ")}</Peek>
             <Peek label="Methodology">{[c.methodKind, n > 1 ? `${n} methodologies` : n === 1 ? c.methodologies[0].name : ""].filter(Boolean).join(", ") || "Not provided"}</Peek>
           </div>
         }
@@ -230,7 +228,6 @@ export function FoldedOverview({ notActive }: { notActive: Set<number> }) {
           </div>
         </div>
         <MethodologyBlock c={c} />
-        <NotProvided items={c.notProvided} />
       </FoldedChapter>
       <FoldedChapter
         title={STEP_TITLES[3]}

@@ -8,7 +8,7 @@ import { useRegisterTool } from "./tools";
 //   Option 1  as it is: every card in edit mode, starting from today's date and the current observer.
 //   Option 2  inherited: Occurrence details open, the rest folded, and Temporal details, Observers and Location information read from the
 //             parent event, marked as inherited, with Override (the designer, 18 Nov 2026; built first as the lab /proto/occurrence-add).
-// Option 1 is the default, so nothing on the page changes until the designer chooses. The choice is kept in localStorage, like the sample-content
+// Option 2 is the default (the registered users edition chose it on 25 Nov 2026 and removed this choice there, `2026-11-25-03`); Option 1 stays here to compare. The choice is kept in localStorage, like the sample-content
 // switch, so it holds across the tabs and records of a project and a refresh. Scaffold (CONTRACTS 1.5, 3.8): it previews the product, it is not product.
 
 export type AddOccurrenceOption = "1" | "2";
@@ -18,9 +18,9 @@ const listeners = new Set<() => void>();
 
 const read = (): AddOccurrenceOption => {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "2" ? "2" : "1";
+    return window.localStorage.getItem(STORAGE_KEY) === "1" ? "1" : "2";
   } catch {
-    return "1";
+    return "2";
   }
 };
 
@@ -50,7 +50,7 @@ const OPTIONS = [
 
 /** The way an occurrence is added now. Puts the "Add occurrence" choice on the bar while `enabled` (a role that can add records, on the screen that adds them). */
 export function useAddOccurrenceOption(enabled: boolean): AddOccurrenceOption {
-  const option = useSyncExternalStore(subscribe, value, () => "1" as AddOccurrenceOption);
+  const option = useSyncExternalStore(subscribe, value, () => "2" as AddOccurrenceOption);
   useRegisterTool(
     enabled
       ? {

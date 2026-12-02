@@ -68,7 +68,7 @@ import { useFlagCounts } from "./review-view";
 import { type FilterSection, type FilterSelection, useSelectionFilter } from "@/app/pages/_shared/list-filter";
 import { AttributeFilterChips } from "@/app/pages/_shared/attribute-filter";
 import { FilterMenu } from "@/app/pages/_shared/filter-menu";
-import { SAMPLING_TYPES, childOptions, createRecord, duplicateRecord, occurrenceStart, type ChildOption } from "./record-rules";
+import { SAMPLING_TYPES, childOptions, commonNameOf, createRecord, duplicateRecord, nameSubline, occurrenceStart, type ChildOption } from "./record-rules";
 import { useAddOccurrenceOption } from "@/app/_prototype-tools/add-occurrence-option";
 
 export type KindFilter = "all" | RecordKind;
@@ -117,7 +117,7 @@ const TREE_PCT = 38;
 function matchesSearch(r: SurveyRecord, q: string, name: string) {
   if (!q) return true;
   const hay =
-    `${name} ${r.name} ${r.code} ${r.type} ${r.scientificName ?? ""} ${r.summary}`.toLowerCase();
+    `${name} ${r.name} ${r.code} ${r.type} ${r.scientificName ?? ""} ${commonNameOf(r.scientificName) ?? ""} ${r.summary}`.toLowerCase();
   return hay.includes(q.toLowerCase());
 }
 
@@ -421,6 +421,7 @@ export function RecordsExplorer({
               r.id === treeSelectedKey
                 ? "text-brand-secondary"
                 : "text-secondary",
+              r.scientificName === r.name && "italic",
             )}
           >
             {r.name}
@@ -495,8 +496,8 @@ export function RecordsExplorer({
   );
 
   // A project with no records yet (a project just created): one empty state in place of the toolbar, the tree and the
-  // panel, with the two ways to start: upload a dataset, or add a record (the project's own "Add inside" menu, grouped as
-  // Events, Occurrences and Observations).
+  // panel, with the two ways to start: upload a dataset (the primary button) or add records (secondary; the project's own "Add inside" menu,
+  // grouped as Events, Occurrences and Observations). The designer, 20 Nov 2026: Upload a dataset is primary and Add records secondary.
   if (records.length === 0)
     return (
       <div className="flex min-h-[560px] flex-col rounded-xl border border-secondary bg-primary">
@@ -509,14 +510,14 @@ export function RecordsExplorer({
               : "Records appear here once a dataset is uploaded to this project."
           }
         >
-          <UploadDatasetButton projectId={meta.id} color={canEdit ? "secondary" : "primary"} size="md" />
+          <UploadDatasetButton projectId={meta.id} label="Upload a dataset" color="primary" size="md" />
           {canEdit && (
             <AddRecordMenu
               options={childOptions(null, [])}
               onAdd={(o) => startAdd(null, o, "empty")}
-              label="Add record"
+              label="Add records"
               size="md"
-              color="primary"
+              color="secondary"
             />
           )}
         </ListEmptyState>
@@ -615,6 +616,7 @@ export function RecordsExplorer({
                 <TreeView
                   aria-label="Project records"
                   showConnectors
+                  chevronHover
                   size="md"
                   selectionMode="none"
                   expandedKeys={
@@ -713,15 +715,11 @@ export function RecordsExplorer({
                         </Table.Cell>
                         <Table.Cell>
                           <div className="flex min-w-0 flex-col">
-                            <span className="flex items-center gap-2 text-sm font-medium text-primary">
+                            <span className={cx("flex items-center gap-2 text-sm font-medium text-primary", r.scientificName === r.name && "italic")}>
                               {r.name}
                               <FlagMarker count={flagCounts.get(r.id) ?? 0} />
                             </span>
-                            {r.scientificName && (
-                              <span className="text-xs text-tertiary italic">
-                                {r.scientificName}
-                              </span>
-                            )}
+                            {nameSubline(r) && <span className={cx("text-xs text-tertiary", nameSubline(r)?.italic && "italic")}>{nameSubline(r)?.text}</span>}
                           </div>
                         </Table.Cell>
                         <Table.Cell>

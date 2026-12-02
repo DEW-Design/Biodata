@@ -1,18 +1,22 @@
 "use client";
 
 // The blocks of the Overview, one per kind of answer Add Project takes (the designer, 19 Nov 2026, from the Folded option of /proto/project-overview): a place (the extent), a short list (focus
-// areas), a list with a note each (methodologies), facts (permits), and a state with a row per kind (restrictions), in chapters that fold. What a person typed is shown the way it was typed: a
+// areas), a list with a note each (methodologies), facts (permit numbers), and a state with a row per kind (restrictions), in chapters that fold. What a person typed is shown the way it was typed: a
 // list is a list. Each chapter is Add Project's own step title and says its answer while it is closed; the whole closed chapter is the thing to press, not its title alone.
 //
-// Type is the page's own: a chapter is the Section heading (18px 600), a label is "Focus areas" (12px 600, uppercase, tracked, quaternary), a value is 14px primary, a note 14px tertiary.
+// Type is the page's own: a chapter is the Section heading (18px 600), a label is "Targeted taxon" (12px 600, uppercase, tracked, quaternary), a value is 14px primary, a note 14px tertiary.
 
 import { useState, type ReactNode } from "react";
 import { ChevronDown } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { EmbeddedTable } from "@/app/pages/_shared/embedded-table";
+import { SpeciesStatusTable, type SpeciesStatusRow } from "@/app/pages/project-registration/species-restriction";
+import { projectNomination, projectNominationState, type Nomination } from "@/app/pages/_shared/nominations/nomination-data";
+import { useNominations } from "@/app/pages/_shared/nominations/nomination-store";
 import { LocationDetailsTable } from "@/app/pages/_shared/location-details-table";
 import { ExpandableMap } from "@/app/pages/_shared/map-search/expandable-map";
 import { cx } from "@/utils/cx";
+import { useEditStore } from "./edit-store";
 import type { Content, RestrictionItem } from "./overview-content";
 import { Label, SECTION_LABEL } from "./people-summary";
 
@@ -25,6 +29,7 @@ export function FoldedChapter({
   title,
   peek,
   note,
+  action,
   open,
   mounted,
   onToggle,
@@ -36,6 +41,8 @@ export function FoldedChapter({
   peek?: ReactNode;
   /** Beside the title while it is closed (a card that needs details). */
   note?: ReactNode;
+  /** The chapter's own buttons ("Edit details", "Add restriction"), on its title row beside the chevron: shown while the chapter is pointed at or one has focus, and always where there is no hover. They sit beside the toggle, not inside it (a button cannot hold a button). */
+  action?: ReactNode;
   open: boolean;
   mounted: boolean;
   onToggle: () => void;
@@ -44,7 +51,8 @@ export function FoldedChapter({
   const titleId = `${id}-title`;
   const peekId = `${id}-peek`;
   return (
-    <section id={id} aria-labelledby={titleId} className="scroll-mt-4 border-t border-secondary px-6 py-5 first:border-t-0">
+    <section id={id} aria-labelledby={titleId} className="group/chapter relative scroll-mt-4 border-t border-secondary px-6 py-5 first:border-t-0">
+      <div className="relative">
       <h2 className="m-0">
         <button
           type="button"
@@ -53,15 +61,18 @@ export function FoldedChapter({
           aria-describedby={!open && peek ? peekId : undefined}
           onClick={onToggle}
           className={cx(
-            "-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer flex-col gap-3 rounded-lg px-3 py-2 text-left outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2",
+            "-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer flex-col gap-3 group/toggle rounded-lg px-3 py-2 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2",
           )}
         >
-          <span className="flex w-full items-center justify-between gap-4">
+          <span className="flex min-h-8 w-full items-center justify-between gap-4">
             <span id={titleId} className="flex items-center gap-2 text-lg font-semibold text-primary">
               {title}
               {!open && note}
             </span>
-            <ChevronDown className={cx("size-5 shrink-0 text-fg-quaternary transition-transform duration-150", open && "rotate-180")} />
+            {/* The only thing that answers a pointer: the chevron takes the ghost fill (32px box, 6px radius, CONTRACTS 2.16) while the block is pointed at, and the 20px glyph stays where it was (-m-1.5). The block is still pressable all over; the title row and the buttons beside it do not change. */}
+            <span className="-m-1.5 flex size-8 shrink-0 items-center justify-center rounded-md transition-colors duration-100 group-hover/toggle:bg-primary_hover">
+              <ChevronDown className={cx("size-5 text-fg-quaternary transition-transform duration-150", open && "rotate-180")} />
+            </span>
           </span>
           {!open && peek && (
             <span id={peekId} className="block w-full">
@@ -70,6 +81,11 @@ export function FoldedChapter({
           )}
         </button>
       </h2>
+      {action && (
+        // The title row is 32px (`min-h-8`) inside the toggle's 8px of padding, so a 32px button has the same 8px above and below it; and it ends 12px before the chevron's hover box (32px, the 20px glyph centred in it), not touching it.
+        <div className={cx("absolute top-2 right-[2.375rem] flex items-center gap-2 transition-opacity focus-within:opacity-100 group-focus-within/chapter:opacity-100", "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/chapter:opacity-100")}>{action}</div>
+      )}
+      </div>
       {mounted && (
         <div inert={!open} className={cx("flex flex-col gap-6 pt-5", !open && "hidden")}>
           {children}
@@ -118,9 +134,8 @@ export function ExtentBlock({ c, mapClass = "h-64" }: { c: Content; mapClass?: s
     <div className="flex min-w-0 flex-col gap-3">
       <Head>Geographic extent</Head>
       {c.boundary && (
-        <div className={cx("overflow-hidden rounded-xl border border-secondary", mapClass)}>
-          <ExpandableMap title="Geographic extent" boundaries={[{ ...c.boundary, id: "project-extent" }]} onBoundaryAdd={() => {}} activeDrawTool={null} onDrawToolChange={() => {}} className="size-full" />
-        </div>
+        // The map draws its own frame (a border and a corner radius): it is given the height here, not wrapped in a second frame, whose corners showed round the map's (a double edge).
+        <ExpandableMap title="Geographic extent" boundaries={[{ ...c.boundary, id: "project-extent" }]} onBoundaryAdd={() => {}} activeDrawTool={null} onDrawToolChange={() => {}} className={mapClass} />
       )}
       <p className="text-sm text-primary">{c.extentText}</p>
       {c.centre && (
@@ -135,14 +150,14 @@ export function ExtentBlock({ c, mapClass = "h-64" }: { c: Content; mapClass?: s
 
 // ── Short lists and facts ──
 
-export function FocusBlock({ c }: { c: Content }) {
+export function TaxonBlock({ c }: { c: Content }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label>Focus areas</Label>
-      {c.focus.length > 0 ? (
+      <Label>Targeted taxon</Label>
+      {c.taxa.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">
-          {c.focus.map((f) => (
-            <Chip key={f}>{f}</Chip>
+          {c.taxa.map((t) => (
+            <Chip key={t}>{t}</Chip>
           ))}
         </div>
       ) : (
@@ -152,20 +167,13 @@ export function FocusBlock({ c }: { c: Content }) {
   );
 }
 
-/** The permits and the identifier, as lines; what was not given is said once, quietly, under them. The block is always there: it is the card that edits them. */
-export function PermitsBlock({ c }: { c: Content }) {
+/** The permit numbers of the project's datasets, rolled up. They are entered on a dataset, so this is a read-only line, shown only when there is one. */
+export function PermitNumbersBlock({ c }: { c: Content }) {
+  if (c.permitNumbers.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label>Permits and identifiers</Label>
-      {(c.permits.length > 0 || c.uriDoi) && (
-        <ul className="flex flex-col gap-1 text-sm text-primary">
-          {c.permits.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-          {c.uriDoi && <li>{c.uriDoi}</li>}
-        </ul>
-      )}
-      {c.notProvided.length > 0 && <p className="text-sm text-quaternary">{`Not provided: ${c.notProvided.join(", ")}`}</p>}
+      <Label>{c.permitNumbers.length > 1 ? "Permit numbers" : "Permit number"}</Label>
+      <p className="text-sm text-primary">{c.permitNumbers.join(", ")}</p>
     </div>
   );
 }
@@ -208,30 +216,51 @@ export function MethodologyBlock({ c }: { c: Content }) {
   );
 }
 
-// ── A restriction: its name and the line Add Project's Review writes for it, opening to what was entered ──
+// ── A restriction: its name, and what was entered, all shown ──
 
-/** `reserve` leaves room at the end of the row for the card's edit and remove icons. */
+/** A species row with the standing of its nomination, where one was made from this project. */
+function withNomination(row: SpeciesStatusRow, n: Nomination | undefined): SpeciesStatusRow {
+  switch (projectNominationState(n)) {
+    case "draft":
+      return { ...row, status: "Nomination not sent", tone: "gray" };
+    case "pending":
+      return { ...row, status: "Under review", tone: "brand" };
+    case "returned":
+      return { ...row, status: "Returned for more information", tone: "warning" };
+    case "accepted":
+      return { ...row, status: "Restricted", tone: "warning" };
+    case "rejected":
+      return { ...row, status: "Not accepted", tone: "gray" };
+    default:
+      return row;
+  }
+}
+
+/** A restriction of the Privacy and restrictions chapter. It was an accordion row that opened to its facts (the designer, 1 Dec 2026: "this component accordion is misbehaving - can we have the table we're showing in the
+ *  project creation form instead? this looks inconsistent with that"): its name and icon, then what it holds, shown. A Species restriction is the table Add Project shows (`SpeciesStatusTable`, read only); the others are
+ *  their facts as a list. `reserve` leaves room at the end of the title row for the card's "Details needed" badge and its edit and remove icons. */
 export function RestrictionRow({ item, reserve }: { item: RestrictionItem; reserve: boolean }) {
-  const [open, setOpen] = useState(false);
   const Icon = item.icon;
+  // A species the person nominated from this project says where its nomination stands (the designer, 1 Dec 2026): with the panel it stays under review, accepted it is restricted.
+  const { meta } = useEditStore();
+  const nominations = useNominations();
+  const rows = (item.speciesRows ?? []).map((row) => withNomination(row, projectNomination(nominations, meta.id, row.id)));
+  // The table already says each species and its concept; what remains is the justification and what is expected.
+  const facts = rows.length > 0 ? item.facts.filter((f) => f.label !== "Species" && f.label !== "Restricted concept") : item.facts;
   return (
-    <div className="overflow-hidden rounded-xl border border-secondary bg-primary">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={cx("flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left outline-focus-ring hover:bg-primary_hover focus-visible:outline-2 focus-visible:-outline-offset-2", reserve && "pr-24")}
-      >
-        <Icon className="mt-0.5 size-4 shrink-0 text-fg-quaternary" />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-sm font-medium text-primary">{item.title}</span>
-          <span className={cx("text-sm text-tertiary", !open && "line-clamp-2")}>{item.summary}</span>
-        </span>
-        <ChevronDown className={cx("mt-0.5 size-4 shrink-0 text-fg-quaternary transition-transform duration-150", open && "rotate-180")} />
-      </button>
-      {open && item.facts.length > 0 && (
-        <dl className="flex flex-col gap-2 border-t border-secondary px-4 py-4 pl-11">
-          {item.facts.map((f, i) => (
+    <div className="flex flex-col gap-3 rounded-xl border border-secondary bg-primary px-4 py-3">
+      <div className={cx("flex items-center gap-3", reserve && "pr-24")}>
+        <Icon className="size-4 shrink-0 text-fg-quaternary" />
+        <span className="text-sm font-medium text-primary">{item.title}</span>
+      </div>
+      {rows.length > 0 ? (
+        <SpeciesStatusTable ariaLabel={`${item.title}: species`} rows={rows} statusLabel="Restriction" />
+      ) : (
+        item.facts.length === 0 && <p className="m-0 pl-7 text-sm text-tertiary">{item.summary}</p>
+      )}
+      {facts.length > 0 && (
+        <dl className="m-0 flex flex-col gap-2 pl-7">
+          {facts.map((f, i) => (
             <div key={`${f.label}${i}`} className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
               <dt className="text-sm text-tertiary">{f.label}</dt>
               <dd className="max-w-prose text-sm text-primary">{f.value}</dd>
