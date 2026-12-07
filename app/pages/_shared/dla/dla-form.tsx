@@ -14,15 +14,17 @@ import { InputDatePicker } from "@/components/custom/date-picker/input-date-pick
 import { useSampleContent } from "@/app/_prototype-tools/sample-content";
 import { CURRENT_USER_NAME } from "@/app/pages/_shared/agreement-scope";
 import { FormPage } from "@/app/pages/_shared/form-page";
-import { FormRow } from "@/app/pages/_shared/form-row";
+import { FormRow, FORM_FIELD_WIDTH } from "@/app/pages/_shared/form-row";
 import { deriveSectionStatus, FormSectionList, FormSidebar } from "@/app/pages/_shared/form-section-list";
 import { NESTED_FIELDS } from "@/app/pages/_shared/nested-fields";
 import { PARTNER_ORGANISATIONS } from "@/app/pages/project-registration/organisations";
 import { fullName } from "@/app/pages/_shared/user-management/um-data";
 import { useUsers } from "@/app/pages/_shared/user-management/um-store";
 import { useRoleHref } from "@/lib/use-role-href";
-import { DLA_ROOT, emptyDlaDraft, errorGroup, validateDla, type Dla, type DlaDraft, type DlaErrors, type DlaGroup } from "@/app/pages/_shared/dla/dla-data";
-import { DLA_SECTION_LABEL } from "@/lib/registered-user-nav";
+import { cx } from "@/utils/cx";
+import { DLA_ROOT, emptyDlaDraft, errorGroup, keyContactOf, validateDla, type Dla, type DlaDraft, type DlaErrors, type DlaGroup } from "@/app/pages/_shared/dla/dla-data";
+import { formatShortDate } from "@/app/pages/_shared/dsa/dsa-data";
+import { StepCard, SummaryRow } from "@/app/pages/project-registration/option-2/review-section";
 import { sampleDla } from "@/app/pages/_shared/dla/dla-sample";
 
 // The Restricted data access request form, one page (it was three steps until 7 Dec 2026). Step 1 (the locations
@@ -39,21 +41,25 @@ import { sampleDla } from "@/app/pages/_shared/dla/dla-sample";
 // a request being edited, a renewal of a closed one, a person with no organisation on their account).
 // Borrowed from: the earlier DLA form (the fields, the draft and discard rules) and Add Project's organisation combo box (a list to search, or a name typed).
 //
-// "Save draft" and the section list in column 2 work as they do on every form (CONTRACTS 4.1): any section can be opened at any time. All three sections are on
-// one page, so choosing one scrolls to it.
+// Two steps (the designer, 7 Dec 2026, on the one page with three sections listed in column 2: "if all three sections are on the same step, then why have the progress on the left? Step 1, add all info,
+// then step 2 should be review"): step 1 is "Request details", the three questions together on one screen; step 2 is "Review", a card of the answers with an Edit button on each, then Submit. It is the
+// pattern Add Project and the dataset upload already follow (CONTRACTS 4.1): column 2 lists the steps, Continue refuses to leave step 1 with mandatory details missing (a "Details missing" alert and the
+// inline errors), jumping ahead in column 2 is refused the same way, Back a step is free, and the last step's primary action is the final one (Submit, or Save changes on a live request). Add Project's
+// review rows are the ones used (`SummaryRow`, `StepCard`), so the review reads as it does there. The business cut the earlier review and terms step (2026-12-07-04); this one asks nothing new, it
+// only shows what was asked.
 
 type Attempt = null | "draft" | "submit";
 
-const SECTIONS: { id: DlaGroup; title: string }[] = [
-  { id: "purpose", title: "Purpose of Data Use" },
-  { id: "period", title: "Agreement Period" },
-  { id: "you", title: "Your Information" },
+type Step = "request" | "review";
+const STEPS: { id: Step; title: string; description: string }[] = [
+  { id: "request", title: "Request details", description: "Fields marked * are required to submit; a draft only needs your organisation." },
+  { id: "review", title: "Review", description: "Check your answers, then submit your request. Use Edit on a row to change it." },
 ];
 
 /** A section's anchor on the page: the row's spacing and divider live here, because `FormRow` styles itself as the first and last of its siblings. */
-function Section({ id, onFocus, children }: { id: DlaGroup; onFocus: (id: DlaGroup) => void; children: ReactNode }) {
+function Section({ id, children }: { id: DlaGroup; children: ReactNode }) {
   return (
-    <div data-dla-section={id} onFocusCapture={() => onFocus(id)} className="scroll-mt-6 border-b border-secondary pt-6 first:pt-0 last:border-b-0">
+    <div data-dla-section={id} className="scroll-mt-6 border-b border-secondary pt-6 first:pt-0 last:border-b-0">
       {children}
     </div>
   );
@@ -97,35 +103,45 @@ export function DlaForm({
   const [attempt, setAttempt] = useState<Attempt>(null);
   const [dirty, setDirty] = useState(false);
   const [confirmBack, setConfirmBack] = useState(false);
-  const [current, setCurrent] = useState<DlaGroup>("purpose");
-  const [visited, setVisited] = useState<Set<DlaGroup>>(new Set());
+  const [step, setStep] = useState<Step>("request");
+  const [visited, setVisited] = useState<Set<Step>>(new Set());
   const [sent, setSent] = useState(false);
   const page = useRef<HTMLDivElement>(null);
 
+  const index = STEPS.findIndex((x) => x.id === step);
+  const isLast = index === STEPS.length - 1;
   const isEditingLive = !!initial && initial.status !== "draft";
   const requestLabel = renewFrom ? `Renew ${renewFrom.id}` : initial ? (isEditingLive ? `Edit ${initial.id}` : `Edit draft ${initial.id}`) : "New request";
 
   // Inline errors appear only once the person has tried to submit (or save a draft): a section is never red while they are still on their first answer.
   const found: DlaErrors = validateDla(draft, "submit");
   const errors: DlaErrors = attempt ? validateDla(draft, attempt) : {};
-  const problemsByGroup: Record<DlaGroup, number> = { purpose: 0, period: 0, you: 0 };
-  for (const path of Object.keys(found)) problemsByGroup[errorGroup(path)] += 1;
+  const missingCount = Object.keys(found).length;
   const submitPressed = attempt === "submit";
 
-  const focusSection = (id: DlaGroup) => {
-    setVisited((v) => (current === id ? v : new Set(v).add(current)));
-    setCurrent(id);
+  const scrollTop = () => page.current?.closest<HTMLElement>(".overflow-y-auto")?.scrollTo({ top: 0 });
+  /** Opens a step, leaving the one it was on marked as visited. A group says which part of step 1 to bring into view (an Edit on the review). */
+  const goTo = (next: Step, group?: DlaGroup) => {
+    setVisited((v) => new Set(v).add(step));
+    setStep(next);
+    requestAnimationFrame(() => (group ? page.current?.querySelector(`[data-dla-section="${group}"]`)?.scrollIntoView({ block: "start" }) : scrollTop()));
   };
-  const goToSection = (id: DlaGroup) => {
-    focusSection(id);
-    page.current?.querySelector(`[data-dla-section="${id}"]`)?.scrollIntoView({ block: "start" });
+  // Continue, and jumping ahead in column 2, refuse to leave step 1 with mandatory details missing: the alert names them and the fields turn on their errors (CONTRACTS 4.1 item 4).
+  const proceed = (next: Step) => {
+    if (STEPS.findIndex((x) => x.id === next) > index && missingCount > 0) {
+      setAttempt("submit");
+      requestAnimationFrame(scrollTop);
+      return;
+    }
+    goTo(next);
   };
 
-  const sectionItems = SECTIONS.map(({ id, title }) => ({
+  const sectionItems = STEPS.map(({ id, title }) => ({
     id,
     title,
-    status: deriveSectionStatus({ isCurrent: id === current, isValid: problemsByGroup[id] === 0, visited: visited.has(id), attempted: submitPressed }),
-    detail: submitPressed && problemsByGroup[id] > 0 && id !== current ? `${problemsByGroup[id]} to fix` : undefined,
+    // The review is done only once the request has been sent, so it is never ticked on the way.
+    status: deriveSectionStatus({ isCurrent: id === step, isValid: id === "request" ? missingCount === 0 : false, visited: visited.has(id), attempted: id === "request" && submitPressed }),
+    detail: id === "request" && submitPressed && missingCount > 0 && step !== "request" ? `${missingCount} to fix` : undefined,
   }));
 
   const update = (patch: Partial<DlaDraft>) => {
@@ -146,15 +162,11 @@ export function DlaForm({
     enabled: !initial && !renewFrom && !sent,
   });
 
-  // A refused submit goes to the top of the page, where the "Details missing" alert names what is missing; a refused draft goes to the field it needs (the organisation).
-  // Column 2 moves to the first section that needs an answer. The scroll waits a frame, for the errors to be drawn.
+  // A refused draft goes to the field it needs (the organisation); a refused submit (only possible if the answers were emptied) goes back to step 1 and its alert.
   const showProblems = (first: string, to: "alert" | "field") => {
-    setVisited((v) => new Set(v).add(current));
-    setCurrent(errorGroup(first));
-    requestAnimationFrame(() => {
-      if (to === "field") page.current?.querySelector(`[data-dla-section="${errorGroup(first)}"]`)?.scrollIntoView({ block: "start" });
-      else page.current?.closest<HTMLElement>(".overflow-y-auto")?.scrollTo({ top: 0 });
-    });
+    setVisited((v) => new Set(v).add(step));
+    setStep("request");
+    requestAnimationFrame(() => (to === "field" ? page.current?.querySelector(`[data-dla-section="${errorGroup(first)}"]`)?.scrollIntoView({ block: "start" }) : scrollTop()));
   };
 
   const submit = () => {
@@ -192,23 +204,29 @@ export function DlaForm({
         <FormSectionList
           heading="Data access request"
           groups={[{ sections: sectionItems }]}
-          progress={{ done: sectionItems.filter((i) => i.status === "complete").length, total: SECTIONS.length }}
-          onSelect={(id) => goToSection(id as DlaGroup)}
+          // No "n of N complete" bar over two steps (Add Project turns it off the same way, 17 Nov 2026): the two steps and the one you are on say it.
+          showProgress={false}
+          progress={{ done: sectionItems.filter((i) => i.status === "complete").length, total: STEPS.length }}
+          onSelect={(id) => proceed(id as Step)}
         />
       </FormSidebar>
 
       <FormPage
-        eyebrow={requestLabel}
-        title={DLA_SECTION_LABEL}
-        subtitle="Fields marked * are required to submit; a draft only needs your organisation."
+        eyebrow={`${requestLabel} - Step ${index + 1} of ${STEPS.length}`}
+        title={STEPS[index].title}
+        subtitle={isLast && isEditingLive ? "Check your changes, then save them. Use Edit on a row to change it." : STEPS[index].description}
         onCancel={goBack}
+        onBack={index > 0 ? () => goTo(STEPS[index - 1].id) : undefined}
         onSaveDraft={isEditingLive ? undefined : saveDraft}
-        problems={problems.length > 0 ? { items: problems } : undefined}
-        primaryLabel={isEditingLive ? "Save changes" : "Submit"}
-        onPrimary={submit}
+        problems={step === "request" && problems.length > 0 ? { items: problems } : undefined}
+        primaryLabel={isLast ? (isEditingLive ? "Save changes" : "Submit") : "Continue"}
+        primaryIsContinue={!isLast}
+        onPrimary={isLast ? submit : () => proceed(STEPS[index + 1].id)}
       >
         <div ref={page}>
-          <Section id="purpose" onFocus={focusSection}>
+          {step === "request" && (
+            <>
+          <Section id="purpose">
             <FormRow title="Purpose of Data Use" required description="The reason for this access, or whether it is for legislative compliance." error={errors.purpose}>
               <TextArea
                 label="Describe your intended use"
@@ -223,7 +241,7 @@ export function DlaForm({
             </FormRow>
           </Section>
 
-          <Section id="period" onFocus={focusSection}>
+          <Section id="period">
             <FormRow title="Agreement Period" description="Tell us if there is a date you need access by.">
               <InputDatePicker
                 key={`start-${sampleKey}`}
@@ -246,7 +264,7 @@ export function DlaForm({
             </FormRow>
           </Section>
 
-          <Section id="you" onFocus={focusSection}>
+          <Section id="you">
             <FormRow title="Your Information" required description="Taken from your account. Confirm it, or change it for this request.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input
@@ -328,6 +346,29 @@ export function DlaForm({
               </div>
             </FormRow>
           </Section>
+            </>
+          )}
+
+          {step === "review" && (
+            <div className={cx(FORM_FIELD_WIDTH, "flex flex-col gap-6")}>
+              <StepCard title="Request details">
+                <SummaryRow label="Purpose of data use" value={draft.purpose.trim()} full onEdit={() => goTo("request", "purpose")} />
+                <SummaryRow label="Proposed start date" value={draft.proposedStart ? formatShortDate(draft.proposedStart) : ""} onEdit={() => goTo("request", "period")} />
+                <SummaryRow label="Name" value={`${draft.requestor.firstName} ${draft.requestor.lastName}`.trim()} onEdit={() => goTo("request", "you")} />
+                <SummaryRow label="Email" value={draft.requestor.email.trim()} onEdit={() => goTo("request", "you")} />
+                <SummaryRow label="Contact no." value={draft.requestor.phone.trim()} onEdit={() => goTo("request", "you")} />
+                <SummaryRow label="Organisation" value={draft.requestor.organisation.trim()} onEdit={() => goTo("request", "you")} />
+                <SummaryRow
+                  label="Key contact"
+                  value={(() => {
+                    const k = keyContactOf(draft);
+                    return [k.name ? `${k.name}${k.isRequestor ? " (you)" : ""}` : "", k.email].filter(Boolean).join(", ");
+                  })()}
+                  onEdit={() => goTo("request", "you")}
+                />
+              </StepCard>
+            </div>
+          )}
         </div>
       </FormPage>
 
