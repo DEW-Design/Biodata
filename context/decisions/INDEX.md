@@ -852,3 +852,4 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-01] Every full-height page root is relative, so a hidden label cannot make the page scroll - `2026-12-01-35-every-full-height-page-root-is-relative-so.md`
 - [2026-12-01] A species shows its common name under its scientific name - `2026-12-01-36-a-species-shows-its-common-name-under-its.md`
 - [2026-12-01] An observation population has a voucher, with the same nine concepts - `2026-12-01-37-an-observation-population-has-a-voucher-with-the.md`
+- [2026-12-07] Instructions for drawing lo-fi screens, brought in from the registered-users edition - `2026-12-07-04-instructions-for-drawing-lo-fi-screens-brought-in.md`
