@@ -121,7 +121,7 @@ const Dla: SectionDef = {
     return scopeView(canAll, canReview ? "all" : "mine", requested, { all: "All requests", mine: "My requests" }, sectionIcons[DLA_SECTION_LABEL]);
   },
   Content: ({ view, statuses }) => (
-    <DlaAllList key={`${view}:${statuses?.join(",")}`} scope={view === "mine" ? "mine" : "all"} initialStatuses={asStatuses<DlaStatus>(dlaStatusOrder, statuses)} banner={<DlaBanner />} />
+    <DlaAllList key={`${view}:${statuses?.join(",")}`} scope={view === "mine" ? "mine" : "all"} initialStatuses={asStatuses<DlaStatus>(dlaStatusOrder, statuses)} banner={<DlaBanner scope={view === "mine" ? "mine" : "all"} />} />
   ),
   Actions: function DlaActions() {
     const dlas = useDlas();

@@ -57,10 +57,6 @@ const PROTO_LABS: ProtoEntry[] = [
     description: "Dataset as a tree axis alongside Site. Superseded - the confirmed data model doesn't need it.",
   },
   {
-    route: "dla",
-    description: "The Restricted data access request (DLA) with its request form simplified: one page, no locations or access level, no review step. Purpose of data use is mandatory (the reason, or legislative compliance), the agreement period is an optional proposed start date (the agreement runs for one year), and your information comes from your account with a required organisation and key contact. The reviewer reads the request, attaches the signed agreement and approves.",
-  },
-  {
     route: "header-alerts",
     description: "An alert bell in the header for every persona: what waits on you (a draft to finish, a request to review, a dataset to approve) and what has happened to your records (approved, rejected, returned), read from the real DLA, nomination, dataset, flagged concept and voucher data through the role-access matrix. One list or two tabs.",
   },

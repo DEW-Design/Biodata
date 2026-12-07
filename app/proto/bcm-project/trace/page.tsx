@@ -31,9 +31,9 @@ import {
   type BcmConcept,
   type BcmVocab,
   type Fit,
-} from "../bcm-concepts";
-import { placementsOf } from "../bcm-rows";
-import "../bcm-seed";
+} from "@/app/pages/_shared/bcm/bcm-concepts";
+import { placementsOf } from "@/app/pages/_shared/bcm/bcm-rows";
+import "@/app/pages/_shared/bcm/bcm-seed";
 
 // LAB: the BCM concept sheet, traced. Every row of "BCMConceptsinBiodata.xlsx" with the sheet's own answer (a BioData concept that exists, new,
 // not needed, archive, or a question), and where the mock project (/proto/bcm-project) put it, or nothing where the sheet says it is not

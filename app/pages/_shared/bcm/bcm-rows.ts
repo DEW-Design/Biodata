@@ -9,7 +9,7 @@
 // in the sheet or the manual, so the words used where a table is meant are illustrative, the same way field-options.ts says of its own
 // lists (CONTRACTS 0.3: an illustrative list is named as one, never presented as the business's).
 //
-// Lab only (CONTRACTS 5.4): nothing outside app/proto imports this file.
+// Shared (CONTRACTS 5.4): the product page /pages/bcm-site and the lab /proto/bcm-project both read this file; it imports nothing from app/proto.
 
 import type { FieldType } from "@/app/pages/project-detail/field-schema";
 import type {

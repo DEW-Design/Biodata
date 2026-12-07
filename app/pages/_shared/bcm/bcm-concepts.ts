@@ -10,7 +10,7 @@
 //   vocab or data type               -> dataType
 //   BCM VOCAB, SU VOCAB, NOTES       -> bcmVocab, suVocab, notes
 //
-// Lab only (CONTRACTS 5.4): nothing outside app/proto imports this file.
+// Shared (CONTRACTS 5.4): the product page /pages/bcm-site and the lab /proto/bcm-project both read this file; it imports nothing from app/proto.
 
 export interface BcmConcept {
   category: string;

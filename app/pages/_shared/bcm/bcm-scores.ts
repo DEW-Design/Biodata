@@ -7,7 +7,7 @@
 // indicator (page 90) is not one of the sheet's twelve scores, although the sheet marks juveniles and seedlings as feeding a score; the
 // lab does not add it.
 //
-// Lab only (CONTRACTS 5.4): nothing outside app/proto imports this file.
+// Shared (CONTRACTS 5.4): the product page /pages/bcm-site and the lab /proto/bcm-project both read this file; it imports nothing from app/proto.
 
 export interface PlantEntry {
   species: string;

@@ -875,3 +875,4 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-04] Taxonomy Management: Citation on every change and on the record, edit on every rank - `2026-12-04-01-taxonomy-management-citation-on-every-change-and-on.md`
 - [2026-12-07] DLA lab: Restricted data access request, one-page form - `2026-12-07-01-dla-lab-restricted-data-access-request-one-page.md`
 - [2026-12-07] BCM site lab held back from mohan-wips, bcm-project and dla pushed - `2026-12-07-02-bcm-site-lab-held-back-from-mohan-wips.md`
+- [2026-12-07] DLA and BCM site become pages: the Restricted data access request replaces /pages/dla, the BCM site is... - `2026-12-07-03-dla-and-bcm-site-become-pages-the-restricted.md`

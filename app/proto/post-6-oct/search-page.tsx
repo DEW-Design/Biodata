@@ -132,7 +132,7 @@ function useGroups(q: string): Group[] {
     if (canDla) {
       const items = dlas
         .filter((d) => canAllDla || requestorName(d.requestor) === CURRENT_USER_NAME)
-        .filter((d) => has(q, d.id, requestorName(d.requestor), d.requestor.organisation, d.purpose, ...d.locations.map((l) => l.name)))
+        .filter((d) => has(q, d.id, requestorName(d.requestor), d.requestor.organisation, d.purpose))
         .map((d) => ({ key: d.id, title: d.id, sub: `${requestorName(d.requestor)} · ${d.requestor.organisation}`, badge: { label: dlaStatusMeta[d.status].label, color: dlaStatusMeta[d.status].badgeColor }, path: `/pages/dla/${d.id}` }));
       records.push({ id: "dla", title: "Data licence requests", scope: "requests", icon: FileLock01, items });
     }

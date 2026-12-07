@@ -5,7 +5,7 @@ import { ArrowNarrowRight } from "@untitledui/icons";
 import { AlertFullWidth } from "@/components/application/alerts/alerts";
 import { ProjectDetailTemplate } from "@/app/pages/project-detail/project-detail-template";
 import { useRoleHref } from "@/lib/use-role-href";
-import { BCM_PROJECT_ID, bcmSeed } from "./bcm-seed";
+import { BCM_PROJECT_ID, bcmSeed } from "@/app/pages/_shared/bcm/bcm-seed";
 
 // LAB: a Bushland Condition Monitoring (BCM) project, in the product's own project page.
 //

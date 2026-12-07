@@ -29,7 +29,7 @@
 // tables (soil colours, slope ranges, selection methods and the rest) are in neither the sheet nor the manual, so a word used where a table is
 // meant is illustrative, as field-options.ts says of its own lists (CONTRACTS 0.3). Measurements are made up for the mock and are not a real site.
 //
-// Lab only (CONTRACTS 5.4): nothing outside app/proto imports this file.
+// Shared (CONTRACTS 5.4): the product page /pages/bcm-site and the lab /proto/bcm-project both read this file; it imports nothing from app/proto.
 
 import { parseDate } from "@internationalized/date";
 import type { Artefact } from "@/app/pages/_shared/artefact-lightbox";
