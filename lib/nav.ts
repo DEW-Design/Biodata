@@ -36,6 +36,7 @@ export const rawNav: NavSection[] = [
     title: "Components",
     items: [
       { title: "Accordion", href: "/components/accordion", description: "Expand and collapse list of titles and content, animated with a spring (motion/react). Optional single-open behaviour." },
+      { title: "Activity feed", href: "/components/activity-feed", description: "One entry of a feed of what people did: avatar and name, when, the action and its target, with an optional file, labels, quoted comment or message, joined to the next entry by a dotted line. Ingested from Untitled UI." },
       { title: "Alert", href: "/components/alert", description: "Dismissible banner in floating and full-width layouts, 6 colours, composed from Button, CloseButton and FeaturedIcon." },
       { title: "Avatar", href: "/components/avatar", description: "A user's picture, with sizes, colour variants and avatar groups." },
       { title: "Badge", href: "/components/badge", description: "Status labels in pill and badge-colour styles, 5 documented colours, with dot, icon and dismiss variants." },

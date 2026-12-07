@@ -54,6 +54,7 @@ The docs site (`app/(docs)`) is organized into four sections: **principles** (wh
 | Component | Description |
 | --- | --- |
 | [Accordion](/components/accordion) | Expand/collapse title/content list, animated with a real spring (motion/react) - optional single-open behaviour. |
+| [Activity feed](/components/activity-feed) | One entry of a feed of what people did - avatar and name, when, the action and its target, with an optional file, labels, quoted comment or message, joined to the next entry by a dotted line. Ingested from Untitled UI. |
 | [Alert](/components/alert) | Dismissible banner - floating and full-width layouts, 6 colours, composed from Button/CloseButton/FeaturedIcon. |
 | [Avatar](/components/avatar) | User representation - sizes, colour variants, and avatar groups. |
 | [Badge](/components/badge) | Status labels - pill and badge-colour styles, 5 documented colours, dot/icon/dismiss variants. |

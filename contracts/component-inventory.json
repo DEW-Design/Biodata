@@ -1,6 +1,7 @@
 {
   "note": "Approved component files. A file not listed here needs an entry in contracts/overrides.json (CONTRACTS.md 1.4).",
   "files": [
+    "components/application/activity-feed/activity-feed.tsx",
     "components/application/alerts/alerts.tsx",
     "components/application/carousel/carousel-base.tsx",
     "components/application/command-menus/base-components/command-input.tsx",

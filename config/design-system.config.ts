@@ -56,6 +56,20 @@ export const designSystemConfig: DesignSystemConfig = {
     },
   },
 
+  "activity-feed": {
+    title: "Activity feed",
+    enabled: true,
+    features: {
+      playground: true,
+      feed: true,
+      size: true,
+      attachments: true,
+      labels: true,
+      usage: true,
+      figma: true,
+    },
+  },
+
   alert: {
     title: "Alert",
     enabled: true,
