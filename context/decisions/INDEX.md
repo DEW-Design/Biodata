@@ -867,12 +867,18 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-01] Every full-height page root is relative, so a hidden label cannot make the page scroll - `2026-12-01-35-every-full-height-page-root-is-relative-so.md`
 - [2026-12-01] A species shows its common name under its scientific name - `2026-12-01-36-a-species-shows-its-common-name-under-its.md`
 - [2026-12-01] An observation population has a voucher, with the same nine concepts - `2026-12-01-37-an-observation-population-has-a-voucher-with-the.md`
+- [2026-12-01] A check guards every full-height screen root - `2026-12-01-38-a-check-guards-every-full-height-screen-root.md`
 - [2026-12-02] Merge of origin/main (7b3d356) into mohan-wips: ours stands, theirs is added - `2026-12-02-01-merge-of-origin-main-7b3d356-into-mohan-wips.md`
 - [2026-12-02] BCM project lab: a Bushland Condition Monitoring project traced from the concept sheet - `2026-12-02-02-bcm-project-lab-a-bushland-condition-monitoring-project.md`
 - [2026-12-02] BCM site lab, version 2: the Monitoring Site Detail form as the manual draws it - `2026-12-02-03-bcm-site-lab-version-2-the-monitoring-site.md`
 - [2026-12-03] Header alerts lab: a bell for every persona, to do and updates - `2026-12-03-01-header-alerts-lab-a-bell-for-every-persona.md`
 - [2026-12-03] BCM site lab version 2: designer feedback on the Site accordion names - `2026-12-03-02-bcm-site-lab-version-2-designer-feedback-on.md`
+- [2026-12-03] Business feedback on the project flow: the tranche 1 text changes, and the items still open - `2026-12-03-03-business-feedback-on-the-project-flow-tranche-1.md`
 - [2026-12-04] Taxonomy Management: Citation on every change and on the record, edit on every rank - `2026-12-04-01-taxonomy-management-citation-on-every-change-and-on.md`
 - [2026-12-07] DLA lab: Restricted data access request, one-page form - `2026-12-07-01-dla-lab-restricted-data-access-request-one-page.md`
 - [2026-12-07] BCM site lab held back from mohan-wips, bcm-project and dla pushed - `2026-12-07-02-bcm-site-lab-held-back-from-mohan-wips.md`
 - [2026-12-07] DLA and BCM site become pages: the Restricted data access request replaces /pages/dla, the BCM site is... - `2026-12-07-03-dla-and-bcm-site-become-pages-the-restricted.md`
+- [2026-12-07] Instructions for drawing lo-fi screens, brought in from the registered-users edition - `2026-12-07-04-instructions-for-drawing-lo-fi-screens-brought-in.md`
+- [2026-12-07] Activity feed ingested from Untitled UI (OVR-032), with the CLI's rewrite of audited files reverted - `2026-12-07-05-activity-feed-ingested-from-untitled-ui-ovr-032.md`
+- [2026-12-07] The DLA request is two steps: the request, then a review - `2026-12-07-06-the-dla-request-is-two-steps-the-request.md`
+- [2026-12-07] The registered users edition's changes merged into main: tranche 1 text changes, the Activity feed, the... - `2026-12-07-07-the-registered-users-edition-s-changes-merged-into.md`
