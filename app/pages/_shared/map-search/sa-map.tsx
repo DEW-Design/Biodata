@@ -630,17 +630,16 @@ export default function SAMap({
                 {drawRef ? (
                     <DrawLayer handleRef={drawRef} onState={onDrawState ?? noop} onAdd={onBoundaryAdd} />
                 ) : (
-                    <>
-                        <DrawBridge activeDrawTool={activeDrawTool} onDrawToolChange={onDrawToolChange} onBoundaryAdd={onBoundaryAdd} />
-                        <PointTool
-                            active={activeDrawTool === "point"}
-                            onPlace={(center) => {
-                                onBoundaryAdd({ id: `${POINT_ID_PREFIX}${Date.now()}`, kind: "circle", center, radiusKm: 0 });
-                                onDrawToolChange(null);
-                            }}
-                        />
-                    </>
+                    <DrawBridge activeDrawTool={activeDrawTool} onDrawToolChange={onDrawToolChange} onBoundaryAdd={onBoundaryAdd} />
                 )}
+                {/* A point is marked by its own tool whichever layer draws the shapes. */}
+                <PointTool
+                    active={activeDrawTool === "point"}
+                    onPlace={(center) => {
+                        onBoundaryAdd({ id: `${POINT_ID_PREFIX}${Date.now()}`, kind: "circle", center, radiusKm: 0 });
+                        onDrawToolChange(null);
+                    }}
+                />
                 <FlyToBoundaries boundaries={outlines.length ? [...boundaries, ...outlines] : boundaries} paddingTopLeft={fitPaddingTopLeft} paddingBottomRight={fitPaddingBottomRight} />
                 <FlyToRequest request={fitRequest} paddingTopLeft={fitPaddingTopLeft} paddingBottomRight={fitPaddingBottomRight} />
                 <PanToRecord request={panRequest} paddingTopLeft={fitPaddingTopLeft} paddingBottomRight={fitPaddingBottomRight} />

@@ -17,10 +17,12 @@ import { CURRENT_USER_NAME } from "@/app/pages/_shared/agreement-scope";
 import { FormPage } from "@/app/pages/_shared/form-page";
 import { FormRow } from "@/app/pages/_shared/form-row";
 import {
+  CitationField,
   FieldCard,
   SpeciesTypeField,
 } from "@/app/pages/_shared/taxonomy/tx-actions";
 import {
+  CITATION_DESCRIPTION,
   TX_ROOT,
   emptyNameParts,
   type Kingdom,
@@ -34,11 +36,13 @@ import {
   addMoves,
   childId,
   commitHigherSplit,
+  copyNodeDetails,
   infraRanksFor,
   lineage,
   nextNsxCodes,
   nsxOf,
   rankIndex,
+  setNodeCitation,
   useTaxonNodes,
   type NodeMove,
   type Rank,
@@ -111,6 +115,7 @@ export function SplitTaxonForm({
     { rank: "", name: "" },
   ]);
   const [moves, setMoves] = useState<Record<string, number>>({});
+  const [citation, setCitation] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -122,18 +127,20 @@ export function SplitTaxonForm({
       { rank: "", name: "" },
     ]);
     setMoves({});
+    setCitation("");
     setAttempted(false);
   };
 
   // The Pre-fill sample content switch (Prototype tools): a genus split in two, the species it holds moved to the first and renamed.
   const sampleKey = useSampleContent({
-    value: { kingdom, rank, oldId, parts, moves },
+    value: { kingdom, rank, oldId, parts, moves, citation },
     onChange: (s) => {
       setKingdom(s.kingdom);
       setRank(s.rank);
       setOldId(s.oldId);
       setParts(s.parts);
       setMoves(s.moves);
+      setCitation(s.citation);
       setAttempted(false);
     },
     sample: () => sampleSplit(nodes),
@@ -207,6 +214,7 @@ export function SplitTaxonForm({
     children.some((c) => moves[c.id] === undefined || !names[moves[c.id]])
   )
     missing.push(`Where each ${childRank?.toLowerCase()} goes`);
+  if (old && rank && !citation.trim()) missing.push("Citation");
   const clash = (() => {
     if (!old || !rank) return undefined;
     const filled = names.filter(Boolean);
@@ -296,7 +304,7 @@ export function SplitTaxonForm({
               ],
             };
       });
-      if (!commitSplit(t.id, outputs)) {
+      if (!commitSplit(t.id, outputs, citation)) {
         toast.error("That split could not be made", {
           description: "The preview has run out of room for new taxa.",
         });
@@ -305,6 +313,8 @@ export function SplitTaxonForm({
       addMoves(nodeMoves);
     } else {
       const recordId = `${old.id}#split-${stamp}`;
+      // The old taxon is kept as a record with the Citation it had; each new taxon starts with this split's.
+      copyNodeDetails(old.id, recordId);
       commitHigherSplit({
         record: {
           id: recordId,
@@ -327,6 +337,7 @@ export function SplitTaxonForm({
         moves: nodeMoves,
         retire: old.id,
       });
+      for (const m of targets) setNodeCitation(m.id, citation.trim(), true);
     }
     retargetTaxa(retarget);
     toast.success(`${rank} split`, {
@@ -340,7 +351,7 @@ export function SplitTaxonForm({
     setConfirming(true);
   };
 
-  const touched = !!(kingdom !== initialKingdom || rank || oldId);
+  const touched = !!(kingdom !== initialKingdom || rank || oldId || citation);
   const leave = () =>
     router.push(
       roleHref(kingdom ? `${TX_ROOT}?kingdom=${kingdom}` : TX_ROOT),
@@ -636,6 +647,20 @@ export function SplitTaxonForm({
               </div>
             </FormRow>
           )}
+
+          {old && rank && (
+            <FormRow
+              title="Citation"
+              required
+              description={CITATION_DESCRIPTION}
+            >
+              <CitationField
+                value={citation}
+                onChange={setCitation}
+                showError={attempted}
+              />
+            </FormRow>
+          )}
         </WithHierarchy>
       </FormPage>
 
@@ -699,6 +724,10 @@ export function SplitTaxonForm({
                   <span className="text-primary">{line}</span>
                 </span>
               ))}
+              <span className="font-medium text-secondary">Citation</span>
+              <span className="text-primary break-words whitespace-pre-line">
+                {citation.trim()}
+              </span>
               <span className="col-span-2 my-1 border-t border-secondary" />
               {above.map((a) => (
                 <span key={a.id} className="contents">

@@ -6,8 +6,10 @@ import { Input } from "@/components/base/input/input";
 import { RadioButton, RadioGroup } from "@/components/base/radio-buttons/radio-buttons";
 import { MultiSelect } from "@/components/base/select/multi-select";
 import { Select } from "@/components/base/select/select";
+import { TextArea } from "@/components/base/textarea/textarea";
 import { useTaxa, commitAppend, commitCombine, commitRename, commitSplit } from "@/app/pages/_shared/taxonomy/tx-store";
 import {
+  CITATION_EXAMPLE,
   HIGHER_TAXA_LEVELS,
   INFRASPECIFIC_RANKS,
   emptyNameParts,
@@ -248,6 +250,25 @@ function SpeciesEpithet({ label, value, onChange, isDisabled, options, error }: 
 }
 
 /** A grey card around one group of fields, as the Figma boxes them ("Taxon 1", "Select New Taxon Name"). */
+/**
+ * The field of the Citation row of an Append, Rename, Combine or Split (the designer, 4 Dec 2026): the reference the change is based on, free text, required. Each form
+ * draws it in a `FormRow` titled "Citation" (`CITATION_DESCRIPTION`) as the last thing it asks, and the new taxon, or the renamed one, records it as its own Citation.
+ */
+export function CitationField({ value, onChange, showError }: { value: string; onChange: (v: string) => void; showError?: boolean }) {
+  const missing = !!showError && !value.trim();
+  return (
+    <TextArea
+      aria-label="Citation"
+      rows={3}
+      placeholder={`E.g., ${CITATION_EXAMPLE}`}
+      value={value}
+      onChange={onChange}
+      isInvalid={missing}
+      hint={missing ? "Enter the citation" : undefined}
+    />
+  );
+}
+
 export function FieldCard({ title, action, children, className }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={cx("flex flex-col gap-4 rounded-xl bg-secondary p-5 ring-1 ring-secondary ring-inset", className)}>

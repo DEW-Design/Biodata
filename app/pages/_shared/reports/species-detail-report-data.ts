@@ -62,7 +62,7 @@ export interface SpeciesRow {
   blockKm?: number;
 }
 
-/** Tree health is many fields on the record page; here it reads as the ones that were recorded. */
+/** Tree health is many fields on the occurrence's page; here it reads as the ones that were recorded. */
 function treeHealthOf(record: Parameters<typeof fieldOf>[0]): string {
   const section = record.sections.find((s) => s.id === "treeHealth");
   const parts = (section?.rows ?? [])
@@ -98,7 +98,7 @@ export function speciesRowsFor({ project, seed }: ReportProject): SpeciesRow[] {
       institutionRego: fieldOf(occurrence, "Institution rego #"),
       dateAccuracy: fieldOf(occurrence, "Date accuracy"),
       voucherId: fieldOf(occurrence, "Voucher number"),
-      treeHealth: observation ? treeHealthOf(observation) : "",
+      treeHealth: treeHealthOf(occurrence),
       dominance: ob("Association dominance"),
       legacy: fieldOf(occurrence, "Legacy sighting #"),
       numberObserved: ob("Number observed") || (counted === undefined ? "" : String(counted)),

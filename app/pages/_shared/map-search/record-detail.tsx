@@ -514,6 +514,28 @@ function VoucherSection() {
   );
 }
 
+/** Tree health, a section of an Individual occurrence (designer, 25 Nov 2026). */
+function TreeHealthSection() {
+  return (
+    <PlaceholderFields
+      labels={[
+        "Crown Extent %",
+        "Crown Extent Score",
+        "Crown Density %",
+        "Crown Density Score",
+        "Extent of Reproduction",
+        "Extent Bark Cracking",
+        "DBH (mm)",
+        "Leaf Die off",
+        "New Tip Growth",
+        "Epicormic Growth",
+        "Mistletoe Load",
+        "Leaf Damage",
+      ]}
+    />
+  );
+}
+
 function buildOccurrenceSections(o: SearchOccurrence, role: UserRole): AccordionItemType[] {
   const sections: AccordionItemType[] = [
     { id: "details", title: "Occurrence Details", content: <FieldStack fields={occurrenceDetailsFields(o)} /> },
@@ -522,6 +544,7 @@ function buildOccurrenceSections(o: SearchOccurrence, role: UserRole): Accordion
   ];
   if (o.type === "Individual") {
     sections.push({ id: "voucher", title: "Voucher", content: <VoucherSection /> });
+    sections.push({ id: "tree-health", title: "Tree Health", content: <TreeHealthSection /> });
   } else if (o.type === "Population") {
     sections.push({ id: "voucher", title: "Voucher", content: <PlaceholderFields labels={["Institution Rego #"]} /> });
   }
@@ -666,28 +689,6 @@ function buildObservationSections(o: SearchObservation, role: UserRole): Accordi
               "Gaps Average",
               "Crown Separation Ratio",
               "Overstorey Measurement Count",
-            ]}
-          />
-        ),
-      },
-      {
-        id: "tree-health",
-        title: "Tree Health",
-        content: (
-          <PlaceholderFields
-            labels={[
-              "Crown Extent %",
-              "Crown Extent Score",
-              "Crown Density %",
-              "Crown Density Score",
-              "Extent of Reproduction",
-              "Extent Bark Cracking",
-              "DBH (mm)",
-              "Leaf Die off",
-              "New Tip Growth",
-              "Epicormic Growth",
-              "Mistletoe Load",
-              "Leaf Damage",
             ]}
           />
         ),

@@ -19,7 +19,7 @@ import { useDsas } from "@/app/pages/_shared/dsa/dsa-store";
 import { DsaListContent } from "@/app/pages/_shared/dsa/dsa-list";
 import { dlaStatusMeta, dlaStatusOrder, formatShortDate as formatDlaDate, requestorName, type Dla, type DlaStatus } from "@/app/pages/_shared/dla/dla-data";
 import { useDlas } from "@/app/pages/_shared/dla/dla-store";
-import { DlaListContent } from "@/app/pages/_shared/dla/dla-list";
+import { DlaAllList } from "@/app/pages/_shared/dla/dla-list";
 import { useRoleHref } from "@/lib/use-role-href";
 import { cx } from "@/utils/cx";
 
@@ -579,7 +579,7 @@ function DlaAllStatusesTable({ dlas, scope }: { dlas: Dla[]; scope: Scope }) {
                 <Table.Head id="id" label="Request" isRowHeader />
                 <Table.Head id="requestor" label="Requestor" />
                 <Table.Head id="status" label="Status" />
-                <Table.Head id="locations" label="Locations" />
+                <Table.Head id="proposed-start" label="Proposed start" />
                 <Table.Head id="updated" label="Updated" />
               </Table.Header>
               <Table.Body items={paged}>
@@ -601,8 +601,7 @@ function DlaAllStatusesTable({ dlas, scope }: { dlas: Dla[]; scope: Scope }) {
                     </Table.Cell>
                     <Table.Cell>
                       <span className="text-sm text-tertiary">
-                        {dla.locations[0]?.name ?? "No locations"}
-                        {dla.locations.length > 1 ? ` +${dla.locations.length - 1} more` : ""}
+                        {dla.proposedStart ? formatDlaDate(dla.proposedStart) : "No start date"}
                       </span>
                     </Table.Cell>
                     <Table.Cell>
@@ -757,10 +756,17 @@ function CollectionSidebarProto() {
               statusTabs={statusInColumn3 ? <StatusTabsRow order={dsaStatusOrder} meta={dsaStatusMeta} counts={dsaCounts} active={dsaStatus} onSelect={setDsaStatus} /> : undefined}
             />
           ) : (
-            <DlaListContent
-              status={dlaStatus}
-              banner={<DlaBanner dlas={dlas} roleHrefBase="/pages/dla" onViewStatus={setDlaStatus} />}
-              statusTabs={statusInColumn3 ? <StatusTabsRow order={dlaStatusOrder} meta={dlaStatusMeta} counts={dlaCounts} active={dlaStatus} onSelect={setDlaStatus} /> : undefined}
+            // The product's DLA list is one table of every status now (the Restricted data access request, 7 Dec 2026), so the status bucket is its status filter's seed.
+            <DlaAllList
+              key={dlaStatus}
+              scope="all"
+              initialStatuses={[dlaStatus]}
+              banner={
+                <>
+                  <DlaBanner dlas={dlas} roleHrefBase="/pages/dla" onViewStatus={setDlaStatus} />
+                  {statusInColumn3 ? <StatusTabsRow order={dlaStatusOrder} meta={dlaStatusMeta} counts={dlaCounts} active={dlaStatus} onSelect={setDlaStatus} /> : null}
+                </>
+              }
             />
           )}
         </main>

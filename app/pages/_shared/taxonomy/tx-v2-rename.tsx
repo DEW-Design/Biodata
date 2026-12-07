@@ -14,10 +14,11 @@ import { Select } from "@/components/base/select/select";
 import { FormPage } from "@/app/pages/_shared/form-page";
 import { FormRow } from "@/app/pages/_shared/form-row";
 import {
+  CitationField,
   FieldCard,
   SpeciesTypeField,
 } from "@/app/pages/_shared/taxonomy/tx-actions";
-import { TX_ROOT, type Kingdom, type Taxon } from "@/app/pages/_shared/taxonomy/tx-data";
+import { CITATION_DESCRIPTION, TX_ROOT, type Kingdom, type Taxon } from "@/app/pages/_shared/taxonomy/tx-data";
 import { NOT_PROVIDED } from "@/app/pages/_shared/taxonomy/tx-fields";
 import {
   nodeHref,
@@ -30,6 +31,7 @@ import {
   lineage,
   nsxOf,
   rankIndex,
+  setNodeCitation,
   useTaxonNodes,
   type Rank,
   type TaxonNode,
@@ -87,6 +89,7 @@ export function RenameTaxonForm({
     name: "",
     infraRank: "",
   });
+  const [citation, setCitation] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -94,17 +97,19 @@ export function RenameTaxonForm({
   const reset = () => {
     setTargetId(null);
     setFields({ parentId: null, name: "", infraRank: "" });
+    setCitation("");
     setAttempted(false);
   };
 
   // The Pre-fill sample content switch (Prototype tools): a species moved to another genus of its family and given a new epithet.
   const sampleKey = useSampleContent({
-    value: { kingdom, rank, targetId, fields },
+    value: { kingdom, rank, targetId, fields, citation },
     onChange: (s) => {
       setKingdom(s.kingdom);
       setRank(s.rank);
       setTargetId(s.targetId);
       setFields(s.fields);
+      setCitation(s.citation);
       setAttempted(false);
     },
     sample: () => sampleRename(nodes),
@@ -162,6 +167,7 @@ export function RenameTaxonForm({
     missing.push(
       `A new name${parentRank ? ` or another ${parentRank.toLowerCase()}` : ""}`,
     );
+  if (target && !citation.trim()) missing.push("Citation");
   const wrong = (() => {
     if (!target || !newId || !changed || !rank) return undefined;
     if (nodes.some((n) => n.id === newId))
@@ -219,6 +225,8 @@ export function RenameTaxonForm({
         return {
           id: t.id,
           scientific,
+          // The Citation is the renamed taxon's; the taxa that follow it keep their own.
+          citation: n === target ? citation.trim() : undefined,
           ranks: {
             phylum: at("Phylum", t),
             cls: at("Class", t),
@@ -229,6 +237,8 @@ export function RenameTaxonForm({
         };
       });
     retargetTaxa(retarget);
+    // A higher taxon keeps its Citation with its other details, under its id as it was: the move carries them to the new name.
+    if (!target.taxon) setNodeCitation(target.id, citation.trim());
     // Taxa that are not species records (published, appended) move with it.
     addMoves([{ fromId: target.id, toParentId: newParent.id, name: newName }]);
     toast.success(`${rank} renamed`, {
@@ -242,7 +252,7 @@ export function RenameTaxonForm({
     setConfirming(true);
   };
 
-  const touched = !!(kingdom !== initialKingdom || rank || targetId);
+  const touched = !!(kingdom !== initialKingdom || rank || targetId || citation);
   const leave = () =>
     router.push(
       roleHref(kingdom ? `${TX_ROOT}?kingdom=${kingdom}` : TX_ROOT),
@@ -476,6 +486,20 @@ export function RenameTaxonForm({
             </FormRow>
           )}
 
+          {target && rank && (
+            <FormRow
+              title="Citation"
+              required
+              description={CITATION_DESCRIPTION}
+            >
+              <CitationField
+                value={citation}
+                onChange={setCitation}
+                showError={attempted}
+              />
+            </FormRow>
+          )}
+
           {target && rank && changed && subtree.length > 0 && (
             <FormRow
               title="What changes too"
@@ -571,6 +595,10 @@ export function RenameTaxonForm({
                   <span className="text-primary">Kept as a synonym</span>
                 </>
               )}
+              <span className="font-medium text-secondary">Citation</span>
+              <span className="text-primary break-words whitespace-pre-line">
+                {citation.trim()}
+              </span>
               <span className="col-span-2 my-1 border-t border-secondary" />
               {newParentPath
                 .slice()

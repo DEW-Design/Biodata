@@ -308,6 +308,18 @@ export type TabDef =
 const f = (id: string, label: string, kind: FieldKind = "select", options?: string[], span?: number): FieldDef => ({ id, label, kind, options, span });
 const yn = (id: string, label: string) => f(id, label, "select", YES_NO);
 
+/**
+ * The reference a taxon's name is published in (the designer, 4 Dec 2026), free text, under the name fields of both Mains: Append, Rename,
+ * Combine and Split each ask for it, and a record's edit changes it. A taxon with none recorded reads "Not provided".
+ */
+export const CITATION = f("citation", "Citation", "textarea");
+
+/** What the Citation row of a change form says it is for. */
+export const CITATION_DESCRIPTION = "The reference this change is based on.";
+
+/** A citation as the designer wrote one (the Acacia record's, 4 Dec 2026): the example in the change forms' Citation field and what their Pre-fill sample content enters. */
+export const CITATION_EXAMPLE = "Miller, P. (28 January 1754), The Gardeners Dictionary abridged Edn. 4, 1 [[unnumbered page 25]]";
+
 /** Fauna's Main (Figma "Fauna - Main", and the Taxonomy View selected frame). */
 const MAIN: TabDef = {
   id: "main",
@@ -328,6 +340,7 @@ const MAIN: TabDef = {
         [f("genus", "Genus"), f("species", "Species"), f("author", "Author")],
         [f("subspecific", "Subspecific"), f("subspecificAuthor", "Author")],
         [f("infraspecific", "Infraspecific"), f("infraspecificAuthor", "Author")],
+        [CITATION],
       ],
     },
     {
@@ -387,6 +400,7 @@ const FLORA_MAIN: TabDef = {
       rows: [
         [f("genus", "Genus"), f("species", "Species"), f("author", "Author")],
         ...[1, 2, 3].map((n) => [f(`infraRank${n}`, `Infraspecific Rank ${n}`, "select", INFRASPECIFIC_RANKS), f(`infraName${n}`, `Infraspecific Name ${n}`), f(`infraAuthor${n}`, "Author")]),
+        [CITATION],
       ],
     },
     {

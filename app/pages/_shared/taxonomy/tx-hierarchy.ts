@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { browserStorage, useRehydrate } from "@/app/pages/_shared/zustand-persist";
-import { INFRASPECIFIC_RANKS, TX_ROOT, type Kingdom, type Taxon } from "@/app/pages/_shared/taxonomy/tx-data";
+import { INFRASPECIFIC_RANKS, TX_ROOT, type Kingdom, type Row, type Taxon } from "@/app/pages/_shared/taxonomy/tx-data";
 import { useTaxa } from "@/app/pages/_shared/taxonomy/tx-store";
 
 // Taxonomy Management version 2: the whole hierarchy, not just species (the designer, 14 Oct 2026). Every rank from
@@ -52,6 +52,17 @@ export interface TaxonNode {
   became?: string[];
   /** A taxon made by a split: the taxon it came from. */
   cameFrom?: string[];
+  /** What was recorded on a higher taxon's page (its Citation, an edit of its other fields): a species record keeps its own in `taxon.values`. */
+  details?: NodeDetails;
+}
+
+/**
+ * The fields of a higher taxon's page that are kept, not worked out from its place in the hierarchy: a Main tab value (its Citation) or a table's rows.
+ * Kept by node id, and carried with the node when it is renamed or moved (buildNodes).
+ */
+export interface NodeDetails {
+  values: Record<string, string>;
+  tables: Record<string, Row[]>;
 }
 
 /** A node's NSX code, wherever it is kept. */
@@ -164,12 +175,20 @@ interface RankState {
   moves: NodeMove[];
   /** Taxa replaced by a split: the published or built node is taken out, and its record lives on as an added node. */
   retired: string[];
+  /** Node id -> what was recorded on a higher taxon's page (version 2 of this store). */
+  details: Record<string, NodeDetails>;
 }
 
 const useRankStore = create<RankState>()(
-  persist((): RankState => ({ added: [], moves: [], retired: [] }), {
+  persist((): RankState => ({ added: [], moves: [], retired: [], details: {} }), {
     name: "biodata-taxonomy-ranks",
-    version: 1,
+    version: 2,
+    // Version 2 added `details`, the Citation and edits of a higher taxon's page (4 Dec 2026). A browser that holds version 1 keeps every taxon it added and gains an
+    // empty `details`: a higher taxon with no Citation recorded reads "Not provided". Safe to run again.
+    migrate: (persisted) => {
+      const state = (persisted ?? {}) as Partial<RankState>;
+      return { added: state.added ?? [], moves: state.moves ?? [], retired: state.retired ?? [], details: state.details ?? {} };
+    },
     storage: createJSONStorage(browserStorage),
     skipHydration: true,
   }),
@@ -197,6 +216,27 @@ export function commitHigherCombine(input: { records: AddedNode[]; made: AddedNo
   }));
 }
 
+/** Records what a higher taxon's page holds (replacing what was there): its Citation and the edits of its other fields. */
+export function saveNodeDetails(id: string, details: NodeDetails) {
+  useRankStore.setState((s) => ({ details: { ...s.details, [id]: details } }));
+}
+
+/**
+ * Sets a higher taxon's Citation. `fresh` is for a taxon a change has just made (Append, Combine, Split): it starts with the Citation alone, and nothing an
+ * earlier taxon of the same name held; a Rename keeps what the renamed taxon holds and replaces its Citation.
+ */
+export function setNodeCitation(id: string, citation: string, fresh = false) {
+  useRankStore.setState((s) => {
+    const had = fresh ? undefined : s.details[id];
+    return { details: { ...s.details, [id]: { values: { ...(had?.values ?? {}), citation }, tables: had?.tables ?? {} } } };
+  });
+}
+
+/** A taxon kept as the record of what it was (a split or combined taxon) keeps the Citation and edits it had. */
+export function copyNodeDetails(fromId: string, toId: string) {
+  useRankStore.setState((s) => (s.details[fromId] ? { details: { ...s.details, [toId]: s.details[fromId] } } : s));
+}
+
 /** Moves taxa that are not species records (published, appended), as a split of a species or infraspecies does. */
 export function addMoves(moves: NodeMove[]) {
   useRankStore.setState((s) => ({ moves: [...s.moves, ...moves] }));
@@ -204,7 +244,7 @@ export function addMoves(moves: NodeMove[]) {
 
 // ── Building the nodes ──
 
-export function buildNodes(taxa: Taxon[], added: AddedNode[], moves: NodeMove[] = [], retired: string[] = []): TaxonNode[] {
+export function buildNodes(taxa: Taxon[], added: AddedNode[], moves: NodeMove[] = [], retired: string[] = [], details: Record<string, NodeDetails> = {}): TaxonNode[] {
   const byId = new Map<string, TaxonNode>();
   const put = (n: TaxonNode) => {
     const had = byId.get(n.id);
@@ -249,6 +289,11 @@ export function buildNodes(taxa: Taxon[], added: AddedNode[], moves: NodeMove[] 
     else put({ ...a, current: a.current ?? true });
   }
   for (const a of PUBLISHED_NODES) if (!byId.has(a.id)) put({ ...a, current: true });
+  // What a higher taxon's page holds goes on the node before any move, so it travels with the node to its new id. A species record keeps its own.
+  for (const [id, d] of Object.entries(details)) {
+    const n = byId.get(id);
+    if (n && !n.taxon) n.details = d;
+  }
 
   for (const m of moves) {
     const root = byId.get(m.fromId);
@@ -274,7 +319,8 @@ export function useTaxonNodes(): TaxonNode[] {
   const added = useRankStore((s) => s.added);
   const moves = useRankStore((s) => s.moves);
   const retired = useRankStore((s) => s.retired);
-  return useMemo(() => buildNodes(taxa, added, moves, retired), [taxa, added, moves, retired]);
+  const details = useRankStore((s) => s.details);
+  return useMemo(() => buildNodes(taxa, added, moves, retired, details), [taxa, added, moves, retired, details]);
 }
 
 /** A node and every taxon above it, highest first. */

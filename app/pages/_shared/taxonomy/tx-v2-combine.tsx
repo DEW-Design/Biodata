@@ -17,10 +17,12 @@ import { CURRENT_USER_NAME } from "@/app/pages/_shared/agreement-scope";
 import { FormPage } from "@/app/pages/_shared/form-page";
 import { FormRow } from "@/app/pages/_shared/form-row";
 import {
+  CitationField,
   FieldCard,
   SpeciesTypeField,
 } from "@/app/pages/_shared/taxonomy/tx-actions";
 import {
+  CITATION_DESCRIPTION,
   TX_ROOT,
   emptyNameParts,
   type Kingdom,
@@ -34,11 +36,13 @@ import {
   addMoves,
   childId,
   commitHigherCombine,
+  copyNodeDetails,
   infraRanksFor,
   lineage,
   nextNsx,
   nsxOf,
   rankIndex,
+  setNodeCitation,
   useTaxonNodes,
   type NodeMove,
   type Rank,
@@ -109,6 +113,7 @@ export function CombineTaxonForm({
   const [naming, setNaming] = useState<"keep" | "new">("keep");
   const [kept, setKept] = useState<string | null>(null);
   const [fresh, setFresh] = useState({ rank: "", name: "" });
+  const [citation, setCitation] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -118,12 +123,13 @@ export function CombineTaxonForm({
     setNaming("keep");
     setKept(null);
     setFresh({ rank: "", name: "" });
+    setCitation("");
     setAttempted(false);
   };
 
   // The Pre-fill sample content switch (Prototype tools): three genera of one family, combined under a new name.
   const sampleKey = useSampleContent({
-    value: { kingdom, rank, picked, naming, kept, fresh },
+    value: { kingdom, rank, picked, naming, kept, fresh, citation },
     onChange: (s) => {
       setKingdom(s.kingdom);
       setRank(s.rank);
@@ -131,6 +137,7 @@ export function CombineTaxonForm({
       setNaming(s.naming);
       setKept(s.kept);
       setFresh(s.fresh);
+      setCitation(s.citation);
       setAttempted(false);
     },
     sample: () => sampleCombine(nodes),
@@ -210,6 +217,7 @@ export function CombineTaxonForm({
     missing.push(`At least two ${plural(rank, 2)} to combine`);
   if (inputs.length >= 2 && !combinedName)
     missing.push(naming === "keep" ? "The name to keep" : "The new name");
+  if (rank && inputs.length >= 2 && !citation.trim()) missing.push("Citation");
   const wrong = (() => {
     if (clashes.length)
       return `${clashes.join(", ")} would be two taxa with one name: rename one first`;
@@ -293,6 +301,7 @@ export function CombineTaxonForm({
         !commitCombine(
           inputs.map((n) => n.taxon!.id),
           withInfra,
+          citation,
         )
       ) {
         toast.error("That combine could not be made", {
@@ -315,6 +324,8 @@ export function CombineTaxonForm({
         current: false,
         became: [combined.id],
       }));
+      // Each old taxon is kept as a record with the Citation it had; the combined taxon starts with this combine's.
+      inputs.forEach((n, i) => copyNodeDetails(n.id, records[i].id));
       commitHigherCombine({
         records,
         made: {
@@ -327,6 +338,7 @@ export function CombineTaxonForm({
         moves: nodeMoves,
         retire: inputs.map((n) => n.id),
       });
+      setNodeCitation(combined.id, citation.trim(), true);
     }
     retargetTaxa(retarget);
     toast.success(`${rank === "Genus" ? "Genera" : `${rank}`} combined`, {
@@ -340,7 +352,7 @@ export function CombineTaxonForm({
     setConfirming(true);
   };
 
-  const touched = !!(kingdom !== initialKingdom || rank || inputs.length);
+  const touched = !!(kingdom !== initialKingdom || rank || inputs.length || citation);
   const leave = () =>
     router.push(
       roleHref(kingdom ? `${TX_ROOT}?kingdom=${kingdom}` : TX_ROOT),
@@ -614,6 +626,20 @@ export function CombineTaxonForm({
             </FormRow>
           )}
 
+          {rank && inputs.length >= 2 && (
+            <FormRow
+              title="Citation"
+              required
+              description={CITATION_DESCRIPTION}
+            >
+              <CitationField
+                value={citation}
+                onChange={setCitation}
+                showError={attempted}
+              />
+            </FormRow>
+          )}
+
           {rank && childRank && inputs.length >= 2 && moving.length > 0 && (
             <FormRow
               title="What moves"
@@ -727,6 +753,10 @@ export function CombineTaxonForm({
                   </span>
                 </>
               )}
+              <span className="font-medium text-secondary">Citation</span>
+              <span className="text-primary break-words whitespace-pre-line">
+                {citation.trim()}
+              </span>
               <span className="col-span-2 my-1 border-t border-secondary" />
               {path
                 .slice()

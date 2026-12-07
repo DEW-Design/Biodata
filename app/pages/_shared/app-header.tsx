@@ -76,7 +76,7 @@ export function AppHeader({
           <CreateMenu />
         </div>
         {/* The bell, when a screen passes one, sits with the account control, not with the Add menu: they are both about the person. */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-4">
           {activity}
           {isPublicUser ? <GuestAuthActions /> : <ProfileMenu />}
         </div>

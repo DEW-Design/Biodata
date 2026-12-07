@@ -1,5 +1,5 @@
 import { getLocalTimeZone, today, type CalendarDate } from "@internationalized/date";
-import { CODE_TABLES, CODE_VOCABS, CANOPY_TYPES, MULTI_OPTIONS, NUMBER_UNITS, SELECT_OPTIONS } from "./field-options";
+import { CODE_TABLES, CODE_VOCABS, MULTI_OPTIONS, NUMBER_UNITS, SELECT_OPTIONS } from "./field-options";
 import { NSX_SPECIES, fieldTypeOf, newTrapEntry, toJsonList, vocabTerms, type TrapEntry } from "./field-schema";
 import { SELECTS, type Draft, type TrapEntryDraft } from "./record-form";
 import { nameRow } from "./record-rules";
@@ -208,7 +208,7 @@ export function sampleRecord(current: RecordSample, newId: () => number): Record
     if (section.landscape) next.landscape = { ...section.landscape, inputs: { cover: "38", perimeter: "300", riparian: "Yes", swamp: "Yes" } };
     if (section.overstorey) {
       next.overstorey = {
-        canopyType: CANOPY_TYPES[0],
+        canopyType: "Tree",
         foliageCover: "32",
         readings: [
           { height: "18", crownDepth: "7", canopyDiameter: "9", gaps: "4", valueType: "Measured" },
