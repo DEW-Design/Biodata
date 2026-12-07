@@ -58,6 +58,19 @@ export interface MetaRow {
   optional?: boolean;
   /** A concept the record cannot be saved without, and that stays on the form: "Location comment" on an Opportune and a Point intercept (the business's frames). */
   required?: boolean;
+  /** For a dropdown row whose list is its own and not the label's (field-options.ts `SELECT_OPTIONS`): the options, in order. */
+  options?: string[];
+  /** With the section's `reviewerChoice`: the option this row belongs to. A row with none is in every option (app/_prototype-tools/reviewer-choice.tsx). */
+  variant?: string;
+}
+
+/** A reviewer's choice between versions of a section (a lab's: "BCM Current", "BCM Proposed"). Scaffold, never saved with the record (app/_prototype-tools/reviewer-choice.tsx). */
+export interface ReviewerChoiceDef {
+  /** One choice per id, shared by every record that has it. */
+  id: string;
+  options: { id: string; label: string }[];
+  /** The option it opens on. */
+  initial: string;
 }
 
 /** One overstorey reading (a tree or stem measured). */
@@ -91,6 +104,8 @@ export interface MetaSection {
   overstorey?: OverstoreyData;
   /** A site's scores (DEW's Bushland Assessment scoresheet), its last section (site-scores-section.tsx). */
   siteScores?: SiteScoresData;
+  /** The section has versions for a reviewer to choose between; a row's `variant` says which it belongs to. */
+  reviewerChoice?: ReviewerChoiceDef;
 }
 
 /**
@@ -120,6 +135,8 @@ export interface SurveyRecord {
   scientificName?: string;
   /** Taxonomy for an occurrence whose species is not in the NSX list (field-schema.ts); the Species tab falls back to these. */
   family?: string;
+  /** The common name of an occurrence whose species is not in the NSX list, as `family` and `group` are its taxonomy (species-list.tsx `commonNameOf`). */
+  commonName?: string;
   group?: SpeciesGroup;
   /** One short line shown under the name in the tree, table and inspector. */
   summary: string;
@@ -603,6 +620,8 @@ export interface OccurrenceFields extends CommonFields {
   /** NSX code (field-schema.ts NSX_SPECIES). */
   nsx: string;
   status: string;
+  /** Tree health values by label (Individual only); anything left out is "Not provided". */
+  treeHealth?: Record<string, string>;
   /** The tool or mechanism by which the record was made (the business's list, 1 Dec 2026). Optional: "No method stated" is the list's own way of saying it is not known. */
   detectionMethod?: string;
   /** What the physical proof of the record is: one or more (the business's list, 1 Dec 2026). */
@@ -632,7 +651,7 @@ function voucherSection(v?: SurveyVoucher, rego?: string): MetaSection {
       { label: "Voucher type", value: v?.type ?? NP, type: "select" as const },
       { label: "Voucher number", term: "catalogNumber", value: v ? formatVoucher(v.prefix, v.number) : NP, type: "voucher" as const },
       { label: "Voucher images", value: json(v?.images ?? []), type: "images" as const },
-      { label: "Institution name", term: "institutionCode", value: v?.institution ?? NP, type: "select" as const },
+      { label: "Institution name", term: "institutionCode", value: v?.institution ?? NP, type: "select" as const, optional: true },
       { label: "Institution rego #", value: v?.rego ?? rego ?? NP, type: "text" as const },
       { label: "Determination date", term: "dateIdentified", value: v?.determinationDate ?? NP, type: "date" as const },
       { label: "Determination date accuracy", value: v?.determinationAccuracy ?? NP, type: "vocab" as const },
@@ -664,6 +683,7 @@ export function occurrenceSections(o: OccurrenceFields): MetaSection[] {
     temporalSection(o),
     observersSection(o.observers),
     voucherSection(o.voucher, o.rego),
+    ...(o.type === "Individual" ? [treeHealthSection(o.treeHealth)] : []),
     recordLocation(o),
     { ...CUSTOM },
   ];
@@ -679,7 +699,6 @@ export interface ObservationFields extends CommonFields {
   land?: Record<string, string>;
   environment?: { max?: string; min?: string };
   overstorey?: OverstoreyData;
-  treeHealth?: Record<string, string>;
   /** An Observation Population's voucher (the business, 1 Dec 2026); an Individual's observation has none. */
   voucher?: SurveyVoucher;
 }
@@ -689,6 +708,31 @@ const rowsOf = (labels: (string | [string, FieldType])[], values: Record<string,
     const [label, type] = Array.isArray(l) ? l : [l, undefined];
     return { label, value: values[label] ?? NP, ...(type ? { type } : {}) };
   });
+
+/** Tree health: a section of an Individual occurrence (the designer, 25 Nov 2026; it sat on Individual observations from 29 Sept). */
+function treeHealthSection(values?: Record<string, string>): MetaSection {
+  return {
+    id: "treeHealth",
+    title: "Tree health",
+    rows: rowsOf(
+      [
+        "Crown extent",
+        ["Crown extent score", "score"],
+        "Crown density",
+        ["Crown density score", "score"],
+        "Extent of reproduction",
+        "Extent bark cracking",
+        "DBH",
+        "Leaf die off",
+        "New tip growth",
+        "Epicormic growth",
+        "Mistletoe load",
+        "Leaf damage",
+      ],
+      values,
+    ),
+  };
+}
 
 /** A record saved in this browser before 1 Dec 2026 (the records a person adds are kept whole, sections and all), read in today's shape: a Population's Voucher section has the nine concepts, an occurrence's status is one of the two terms (Absent is Not detected; Present but not counted
  *  is Present, the species was there), and it has the Detection method and Evidence of presence rows after its status; an observation no longer has Collection method. Safe to run again; a record that is already current comes back as it is. */
@@ -736,27 +780,6 @@ export function observationSections(o: ObservationFields): MetaSection[] {
   const comment: MetaRow = { label: "Observation comment", term: "measurementRemarks", value: o.comment, type: "textarea" };
   const tail = [observersSection(o.observers), temporalSection(o), recordLocation(o), { ...CUSTOM }];
 
-  const treeHealth: MetaSection = {
-      id: "treeHealth",
-      title: "Tree health",
-      rows: rowsOf(
-        [
-          "Crown extent",
-          ["Crown extent score", "score"],
-          "Crown density",
-          ["Crown density score", "score"],
-          "Extent of reproduction",
-          "Extent bark cracking",
-          "DBH",
-          "Leaf die off",
-          "New tip growth",
-          "Epicormic growth",
-          "Mistletoe load",
-          "Leaf damage",
-        ],
-        o.treeHealth,
-      ),
-    };
 
   if (o.type === "Individual") {
     return [
@@ -786,7 +809,6 @@ export function observationSections(o: ObservationFields): MetaSection[] {
           o.species,
         ),
       },
-      treeHealth,
       ...tail,
     ];
   }
@@ -1114,7 +1136,8 @@ const occurrences: SurveyRecord[] = [
   occurrence({ id: "oc5", code: "OC00505", type: "Population", parentId: "bk1", common: "Common Froglet", nsx: "A00215", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Vocalisation"], legacy: "Sighting - 88217", seq: "1", date: "2026-03-18", lat: -35.001, lon: 138.681, observers: ["Lana Steiner"], comment: "Calling from the flooded margins.", summary: "11 to 20 calling males" }),
   occurrence({ id: "oc6", code: "OC00506", type: "Individual", parentId: "rmb1", common: "Short-beaked Echidna", nsx: "M01002", taxonomicType: "Fauna", status: "Present", detectionMethod: "Active search", evidenceOfPresence: ["Organism", "Diggings"], legacy: "Sighting - 88218", seq: "1", date: "2026-03-18", lat: -34.998, lon: 138.679, observers: ["Lana Steiner"], comment: "Digging at a termite mound on the creek bank.", summary: "Adult, digging" }),
   occurrence({ id: "oc7", code: "OC00507", type: "Individual", parentId: "cu1", common: "Common Brushtail Possum", nsx: "M01130", taxonomicType: "Fauna", status: "Present", detectionMethod: "Spotlighting", evidenceOfPresence: ["Organism"], legacy: "Sighting - 88219", seq: "1", date: "2026-03-18", lat: -35.002, lon: 138.683, observers: ["Olivia Wyatt"], comment: "Feeding in a blue gum canopy.", summary: "Male, 8 m up a blue gum" }),
-  occurrence({ id: "oc8", code: "OC00508", type: "Individual", parentId: "qr1", common: "South Australian Blue Gum", nsx: "P01937", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88220", seq: "3", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Tagged tree 7 at the quadrat's north-east corner, monitored for fire recovery.", summary: "Tree 7, 340 mm DBH" }),
+  occurrence({ id: "oc8", code: "OC00508", type: "Individual", parentId: "qr1", common: "South Australian Blue Gum", nsx: "P01937", taxonomicType: "Flora", status: "Present", legacy: "Sighting - 88220", seq: "3", date: "2025-10-14", lat: -35.031, lon: 138.721, observers: ["Olivia Wyatt"], comment: "Tagged tree 7 at the quadrat's north-east corner, monitored for fire recovery.", summary: "Tree 7, 340 mm DBH",
+    treeHealth: { "Crown extent": "62", "Crown density": "45", "Extent of reproduction": "Common", "Extent bark cracking": "Minor", DBH: "340", "Leaf die off": "Minor", "New tip growth": "Common", "Epicormic growth": "Abundant", "Mistletoe load": "None", "Leaf damage": "Minor" } }),
 ];
 
 const observations: SurveyRecord[] = [
@@ -1223,20 +1246,8 @@ const observations: SurveyRecord[] = [
     lon: 138.721,
     observers: ["Olivia Wyatt"],
     comment: "Canopy recovering after the 2024 burn; heavy epicormic regrowth on the trunk.",
-    summary: "Crown extent 62%, DBH 340 mm",
+    summary: "Mature and flowering, co-dominant",
     species: { Line: "1", "Life form & desc": "T", "Strata & desc": "U", "Macro habitat & desc": "WD", "Association dominance": "Co-dominant", Regeneration: "Yes", "Plant life stage": "Mature | Flowering", "Planted/Released": "No" },
-    treeHealth: {
-      "Crown extent": "62",
-      "Crown density": "45",
-      "Extent of reproduction": "Common",
-      "Extent bark cracking": "Minor",
-      DBH: "340",
-      "Leaf die off": "Minor",
-      "New tip growth": "Common",
-      "Epicormic growth": "Abundant",
-      "Mistletoe load": "None",
-      "Leaf damage": "Minor",
-    },
   }),
 ];
 

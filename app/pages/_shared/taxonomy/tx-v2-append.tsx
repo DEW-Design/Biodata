@@ -19,10 +19,11 @@ import { CURRENT_USER_NAME } from "@/app/pages/_shared/agreement-scope";
 import { FormPage } from "@/app/pages/_shared/form-page";
 import { FormRow } from "@/app/pages/_shared/form-row";
 import {
+  CitationField,
   FieldCard,
   SpeciesTypeField,
 } from "@/app/pages/_shared/taxonomy/tx-actions";
-import { TX_ROOT, type Kingdom } from "@/app/pages/_shared/taxonomy/tx-data";
+import { CITATION_DESCRIPTION, TX_ROOT, type Kingdom } from "@/app/pages/_shared/taxonomy/tx-data";
 import {
   nodeHref,
   APPEND_RANKS,
@@ -36,6 +37,7 @@ import {
   lineage,
   nextNsx,
   rankIndex,
+  setNodeCitation,
   useTaxonNodes,
   type Rank,
   type TaxonNode,
@@ -214,6 +216,7 @@ export function AppendTaxonForm({
   const [infra, setInfra] = useState<{ rank: string; name: string }[]>([
     { rank: "", name: "" },
   ]);
+  const [citation, setCitation] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -222,17 +225,19 @@ export function AppendTaxonForm({
     setParentId(null);
     setName("");
     setInfra([{ rank: "", name: "" }]);
+    setCitation("");
     setAttempted(false);
   };
   // The Pre-fill sample content switch (Prototype tools): an infraspecies with two infraspecific ranks and names, under a species the taxonomy holds.
   const sampleKey = useSampleContent({
-    value: { kingdom, rank, parentId, name, infra },
+    value: { kingdom, rank, parentId, name, infra, citation },
     onChange: (s) => {
       setKingdom(s.kingdom);
       setRank(s.rank);
       setParentId(s.parentId);
       setName(s.name);
       setInfra(s.infra);
+      setCitation(s.citation);
       setAttempted(false);
     },
     sample: () => sampleAppend(nodes),
@@ -304,6 +309,7 @@ export function AppendTaxonForm({
     missing.push("Infraspecific rank and name");
   else if (rank && rank !== "Infraspecies" && !name.trim())
     missing.push(`New ${rank.toLowerCase()} name`);
+  if (rank && parentRank && !citation.trim()) missing.push("Citation");
   const problems =
     attempted && (missing.length || clash)
       ? { items: missing.length ? missing : [clash!] }
@@ -315,6 +321,7 @@ export function AppendTaxonForm({
       addHigherTaxa([
         { ...target, nsx, createdOn: today(), createdBy: CURRENT_USER_NAME },
       ]);
+      setNodeCitation(target.id, citation.trim(), true);
     } else {
       const change = commitAppendTaxon({
         kingdom: target.kingdom,
@@ -337,6 +344,7 @@ export function AppendTaxonForm({
                 name: tidy("Infraspecies", x.name),
               }))
             : [],
+        citation,
       });
       if (!change) {
         toast.error("That taxon could not be appended", {
@@ -356,7 +364,7 @@ export function AppendTaxonForm({
     setConfirming(true);
   };
 
-  const touched = !!(kingdom !== initialKingdom || rank || name || parentId);
+  const touched = !!(kingdom !== initialKingdom || rank || name || parentId || citation);
   const leave = () =>
     router.push(
       roleHref(kingdom ? `${TX_ROOT}?kingdom=${kingdom}` : TX_ROOT),
@@ -588,6 +596,20 @@ export function AppendTaxonForm({
               </div>
             </FormRow>
           )}
+
+          {kingdom && rank && parentRank && (
+            <FormRow
+              title="Citation"
+              required
+              description={CITATION_DESCRIPTION}
+            >
+              <CitationField
+                value={citation}
+                onChange={setCitation}
+                showError={attempted}
+              />
+            </FormRow>
+          )}
         </WithHierarchy>
       </FormPage>
 
@@ -616,6 +638,10 @@ export function AppendTaxonForm({
               </span>
               <span className="font-medium text-secondary">New NSX code</span>
               <span className="text-primary tabular-nums">{nsx}</span>
+              <span className="font-medium text-secondary">Citation</span>
+              <span className="text-primary break-words whitespace-pre-line">
+                {citation.trim()}
+              </span>
               <span className="col-span-2 my-1 border-t border-secondary" />
               {above.map((a) => (
                 <span key={a.id} className="contents">

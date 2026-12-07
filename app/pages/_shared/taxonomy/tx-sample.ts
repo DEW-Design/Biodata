@@ -1,4 +1,4 @@
-import type { Kingdom } from "@/app/pages/_shared/taxonomy/tx-data";
+import { CITATION_EXAMPLE, type Kingdom } from "@/app/pages/_shared/taxonomy/tx-data";
 import { childId, type Rank, type TaxonNode } from "@/app/pages/_shared/taxonomy/tx-hierarchy";
 
 // The sample answers of the four Taxonomy Management change forms (Append, Split, Combine, Rename), for the Pre-fill sample content switch on the
@@ -15,6 +15,9 @@ import { childId, type Rank, type TaxonNode } from "@/app/pages/_shared/taxonomy
 //   renamed. A new name rather than keeping one: it is the branch that opens a name field and renames what moves.
 // - Rename: a species moved to another genus of its family and given a new epithet, so both parts of its name change and "What changes too" lists
 //   the infraspecies that follow it.
+//
+// Every form also asks for a Citation, answered with the designer's own example citation (`CITATION_EXAMPLE`), the one text here that is not about a taxon the build
+// holds: it is a real reference for a different name, so it stands in for the answer and says nothing about the taxon it is entered on.
 //
 // Honest (CONTRACTS 0.3): a taxon is always one the build already has. A name that has to be new (a new epithet, a new genus) is a plainly
 // placeholder word, not a claim about real taxonomy, and it is chosen so that it is not already in the taxonomy: after a change is saved, the next
@@ -48,6 +51,7 @@ export interface AppendSample {
   parentId: string | null;
   name: string;
   infra: Infra[];
+  citation: string;
 }
 
 export function sampleAppend(nodes: TaxonNode[]): AppendSample {
@@ -65,6 +69,7 @@ export function sampleAppend(nodes: TaxonNode[]): AppendSample {
       { rank: "subsp.", name: first },
       { rank: "var.", name: second },
     ],
+    citation: CITATION_EXAMPLE,
   };
 }
 
@@ -76,6 +81,7 @@ export interface SplitSample {
   oldId: string | null;
   parts: Infra[];
   moves: Record<string, number>;
+  citation: string;
 }
 
 export function sampleSplit(nodes: TaxonNode[]): SplitSample {
@@ -98,6 +104,7 @@ export function sampleSplit(nodes: TaxonNode[]): SplitSample {
     ],
     // The first holds the species, so the renaming shows; with more than one, they are shared between the two.
     moves: Object.fromEntries(held.map((c, i) => [c.id, i % 2])),
+    citation: CITATION_EXAMPLE,
   };
 }
 
@@ -110,6 +117,7 @@ export interface CombineSample {
   naming: "keep" | "new";
   kept: string | null;
   fresh: Infra;
+  citation: string;
 }
 
 export function sampleCombine(nodes: TaxonNode[]): CombineSample {
@@ -131,6 +139,7 @@ export function sampleCombine(nodes: TaxonNode[]): CombineSample {
     naming: "new",
     kept: null,
     fresh: { rank: "", name },
+    citation: CITATION_EXAMPLE,
   };
 }
 
@@ -141,6 +150,7 @@ export interface RenameSample {
   rank: Rank;
   targetId: string | null;
   fields: { parentId: string | null; name: string; infraRank: string };
+  citation: string;
 }
 
 export function sampleRename(nodes: TaxonNode[]): RenameSample {
@@ -158,5 +168,6 @@ export function sampleRename(nodes: TaxonNode[]): RenameSample {
     rank: "Species",
     targetId: target?.id ?? null,
     fields: { parentId: parent?.id ?? null, name: epithet, infraRank: "" },
+    citation: CITATION_EXAMPLE,
   };
 }

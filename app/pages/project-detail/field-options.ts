@@ -217,9 +217,6 @@ export const MEASUREMENT_TYPES = [
 ];
 export const MEASUREMENT_UNITS = ["g", "kg", "mm", "cm", "m", "No unit"];
 
-/** Canopy type (my proposal: Figma names the field but gives no control). */
-export const CANOPY_TYPES = ["Tree", "Mallee", "Tall shrub", "Shrub", "Grass", "Sedge"];
-
 /**
  * Projected foliage cover class, worked out from the percentage (Specht's structural classes).
  * Shown beside the number, like other calculated values.

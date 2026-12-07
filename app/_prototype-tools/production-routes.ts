@@ -28,6 +28,7 @@ export const PRODUCTION_ROUTES: ProductionRoute[] = [
   { lab: "column-2", label: "Template Finder", href: "/pages/template-finder" },
   { lab: "dashboard-options", label: "Home", href: "/pages/dashboard", persona: ["registered-user"] },
   { lab: "dataset-ingestion", label: "Project datasets", href: "/pages/project-list/adelaide-hills/project-details?tab=datasets" },
+  { lab: "dla", label: "Data Licencing Agreements", href: "/pages/dla" },
   { lab: "home-cleanup", label: "Home", href: "/pages/dashboard", persona: ["registered-user", "biodata-admin", "public-user"] },
   { lab: "layouts", label: "Data Validation Error report", href: "/pages/reports/data-validation-error" },
   { lab: "occurrence-add", label: "Project page", href: "/pages/project-detail" },

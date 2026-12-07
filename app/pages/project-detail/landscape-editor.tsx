@@ -12,7 +12,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Input } from "@/components/base/input/input";
 import { InputNumber } from "@/components/base/input/input-number";
 import { Select } from "@/components/base/select/select";
-import { CANOPY_TYPES, foliageCoverClass } from "./field-options";
+import { foliageCoverClass } from "./field-options";
 import { boundaryAreaKm2 } from "./landscape";
 import type {
   MetaSection,
@@ -20,7 +20,6 @@ import type {
   OverstoreyReading,
 } from "./survey-data";
 import type { CardEditState, EditRowComponent } from "./card-editor";
-import { SelectControl } from "./field-controls";
 import {
   LANDSCAPE_SCORE_LABEL,
   LandscapeScoreLink,
@@ -162,11 +161,10 @@ export function OverstoreyEditor({
         notesKey={k("Canopy type")}
         state={state}
       >
-        <SelectControl
-          label="Canopy type"
-          value={data.canopyType}
-          options={CANOPY_TYPES}
-          onChange={(v) => set({ canopyType: v })}
+        <Input
+          aria-label="Canopy type"
+          value={data.canopyType === NP ? "" : data.canopyType}
+          onChange={(v) => set({ canopyType: v || NP })}
         />
       </EditRow>
       <EditRow
