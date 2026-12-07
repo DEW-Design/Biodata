@@ -305,6 +305,46 @@ function SynonymsView({
   );
 }
 
+/**
+ * The bar across the foot of a taxon's page while it is edited (4.8 item 4: a page that edits every card at once): what is being edited, whether there are unsaved
+ * changes, Cancel and Save. A species' page and a higher taxon's page both use it.
+ */
+export function EditBar({ subject, dirty, onCancel, onSave, saveLabel = "Save changes", saveIcon = Save01 }: { subject: React.ReactNode; dirty: boolean; onCancel: () => void; onSave: () => void; saveLabel?: string; saveIcon?: FC<{ className?: string }> }) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-secondary bg-primary px-6 py-4">
+      <p className="text-sm text-tertiary">
+        Editing <span className="font-semibold text-primary">{subject}</span>
+        {dirty ? ", unsaved changes" : ""}
+      </p>
+      <div className="flex items-center gap-3">
+        <Button iconLeading={XClose} color="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button iconLeading={saveIcon} color="primary" isDisabled={!dirty} onClick={onSave}>
+          {saveLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** "Discard your changes?": the prompt Cancel gives while a taxon's page has unsaved changes; the way back is "Keep editing". */
+export function DiscardChangesModal({ isOpen, onOpenChange, description, onConfirm }: { isOpen: boolean; onOpenChange: (open: boolean) => void; description: string; onConfirm: () => void }) {
+  return (
+    <DestructiveModal
+      confirmIcon={Trash01}
+      cancelIcon={ArrowLeft}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      title="Discard your changes?"
+      description={description}
+      confirmLabel="Discard changes"
+      cancelLabel="Keep editing"
+      onConfirm={onConfirm}
+    />
+  );
+}
+
 /** A species' page, opened from the list of every rank; its Back link returns there. */
 export function SpeciesRecord({ id }: { id: string }) {
   const taxon = useTaxon(id);
@@ -471,31 +511,19 @@ export function SpeciesRecord({ id }: { id: string }) {
       </div>
 
       {editing && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-secondary bg-primary px-6 py-4">
-          <p className="text-sm text-tertiary">
-            Editing{" "}
-            <span className="font-semibold text-primary">{editing === "species" ? taxon.common || taxon.scientific : synSaved ? synDraft?.name : "a new synonym"}</span>
-            {dirty ? ", unsaved changes" : ""}
-          </p>
-          <div className="flex items-center gap-3">
-            <Button iconLeading={XClose} color="secondary" onClick={() => (dirty ? setConfirm("cancel") : stopEditing())}>
-              Cancel
-            </Button>
-            <Button iconLeading={editing === "synonym" && !synSaved ? Plus : Save01} color="primary" isDisabled={!dirty} onClick={save}>
-              {editing === "synonym" && !synSaved ? "Add synonym" : "Save changes"}
-            </Button>
-          </div>
-        </div>
+        <EditBar
+          subject={editing === "species" ? taxon.common || taxon.scientific : synSaved ? synDraft?.name : "a new synonym"}
+          dirty={dirty}
+          onCancel={() => (dirty ? setConfirm("cancel") : stopEditing())}
+          onSave={save}
+          saveIcon={editing === "synonym" && !synSaved ? Plus : Save01}
+          saveLabel={editing === "synonym" && !synSaved ? "Add synonym" : "Save changes"}
+        />
       )}
-      <DestructiveModal
-        confirmIcon={Trash01}
-        cancelIcon={ArrowLeft}
+      <DiscardChangesModal
         isOpen={confirm === "cancel"}
         onOpenChange={(open) => !open && setConfirm(null)}
-        title="Discard your changes?"
         description={editing === "synonym" ? "What you entered for this synonym will be lost." : "The changes you made to this species will be lost."}
-        confirmLabel="Discard changes"
-        cancelLabel="Keep editing"
         onConfirm={() => {
           stopEditing();
           setConfirm(null);

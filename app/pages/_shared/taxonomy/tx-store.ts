@@ -95,7 +95,7 @@ function asSynonym(t: Taxon, name: string): Synonym {
   return { id: `${t.id}-syn-${Date.now()}-${Math.round(Math.random() * 1e4)}`, name, values: { genus: name.split(" ")[0], species: epithetOf(name) } };
 }
 
-function newTaxon(id: string, kingdom: Kingdom, parts: NameParts, like?: Taxon): Taxon {
+function newTaxon(id: string, kingdom: Kingdom, parts: NameParts, like?: Taxon, citation = ""): Taxon {
   const scientific = nameFromParts(parts);
   const genus = parts.genus.trim();
   return {
@@ -121,6 +121,7 @@ function newTaxon(id: string, kingdom: Kingdom, parts: NameParts, like?: Taxon):
       species: parts.species.trim(),
       author: parts.speciesAuthor.trim(),
       current: "Yes",
+      ...(citation.trim() ? { citation: citation.trim() } : {}),
       createdOn: today(),
       createdBy: CURRENT_USER_NAME,
     },
@@ -142,7 +143,7 @@ function log(type: TaxonChange["type"], inputs: Taxon[], outputs: Taxon[]): Taxo
   };
 }
 
-export function commitRename(taxonId: string, parts: NameParts): TaxonChange | null {
+export function commitRename(taxonId: string, parts: NameParts, citation = ""): TaxonChange | null {
   const t = useTxStore.getState().taxa.find((x) => x.id === taxonId);
   if (!t) return null;
   const scientific = nameFromParts(parts);
@@ -157,6 +158,8 @@ export function commitRename(taxonId: string, parts: NameParts): TaxonChange | n
       species: parts.species.trim(),
       higherTaxaLevel: parts.higherTaxaLevel || t.values.higherTaxaLevel,
       higherTaxaName: parts.higherTaxaName || t.values.higherTaxaName,
+      // The reference the new name is published in replaces the old name's.
+      ...(citation.trim() ? { citation: citation.trim() } : {}),
       // Flora's Main records who renamed it and when (Renamed On / By); Fauna's has Modified On / By.
       ...(t.kingdom === "Flora" ? { renamedOn: today(), renamedBy: CURRENT_USER_NAME } : { modifiedOn: today(), modifiedBy: CURRENT_USER_NAME }),
     },
@@ -167,12 +170,12 @@ export function commitRename(taxonId: string, parts: NameParts): TaxonChange | n
   return change;
 }
 
-export function commitCombine(inputIds: string[], parts: NameParts): TaxonChange | null {
+export function commitCombine(inputIds: string[], parts: NameParts, citation = ""): TaxonChange | null {
   const { taxa } = useTxStore.getState();
   const inputs = inputIds.map((id) => taxa.find((t) => t.id === id)).filter((t): t is Taxon => !!t);
   const [id] = nextIds(taxa, 1);
   if (inputs.length < 2 || !id) return null;
-  const out = newTaxon(id, inputs[0].kingdom, parts, inputs[0]);
+  const out = newTaxon(id, inputs[0].kingdom, parts, inputs[0], citation);
   out.synonyms = inputs.map((t) => asSynonym(out, t.scientific));
   out.parents = inputs.map((t) => t.id);
   const change = log("combine", inputs, [out]);
@@ -183,12 +186,12 @@ export function commitCombine(inputIds: string[], parts: NameParts): TaxonChange
   return change;
 }
 
-export function commitSplit(inputId: string, outputs: NameParts[]): TaxonChange | null {
+export function commitSplit(inputId: string, outputs: NameParts[], citation = ""): TaxonChange | null {
   const { taxa } = useTxStore.getState();
   const input = taxa.find((t) => t.id === inputId);
   const ids = nextIds(taxa, outputs.length);
   if (!input || ids.length < outputs.length) return null;
-  const made = outputs.map((p, i) => ({ ...newTaxon(ids[i], input.kingdom, p, input), parents: [input.id] }));
+  const made = outputs.map((p, i) => ({ ...newTaxon(ids[i], input.kingdom, p, input, citation), parents: [input.id] }));
   const change = log("split", [input], made);
   useTxStore.setState((s) => ({
     taxa: [...s.taxa.map((t) => (t.id === inputId ? { ...t, current: false, values: { ...t.values, current: "No" }, children: [...t.children, ...made.map((m) => m.id)] } : t)), ...made],
@@ -197,11 +200,11 @@ export function commitSplit(inputId: string, outputs: NameParts[]): TaxonChange 
   return change;
 }
 
-export function commitAppend(kingdom: Kingdom, parts: NameParts): TaxonChange | null {
+export function commitAppend(kingdom: Kingdom, parts: NameParts, citation = ""): TaxonChange | null {
   const { taxa } = useTxStore.getState();
   const [id] = nextIds(taxa, 1);
   if (!id) return null;
-  const out = newTaxon(id, kingdom, parts);
+  const out = newTaxon(id, kingdom, parts, undefined, citation);
   const change = log("append", [], [out]);
   useTxStore.setState((s) => ({ taxa: [...s.taxa, out], changes: [change, ...s.changes] }));
   return change;
@@ -212,7 +215,7 @@ export function commitAppend(kingdom: Kingdom, parts: NameParts): TaxonChange | 
  * and the NSX code is generated, not typed (tx-hierarchy.ts nextNsx). An infraspecies keeps its rank and name in the
  * Main tab's infraspecific fields.
  */
-export function commitAppendTaxon(input: { kingdom: Kingdom; group: Taxon["group"]; scientific: string; ranks: Taxon["ranks"]; nsx: string; infra: { rank: string; name: string }[] }): TaxonChange | null {
+export function commitAppendTaxon(input: { kingdom: Kingdom; group: Taxon["group"]; scientific: string; ranks: Taxon["ranks"]; nsx: string; infra: { rank: string; name: string }[]; citation?: string }): TaxonChange | null {
   const { taxa } = useTxStore.getState();
   const [id] = nextIds(taxa, 1);
   if (!id) return null;
@@ -242,6 +245,7 @@ export function commitAppendTaxon(input: { kingdom: Kingdom; group: Taxon["group
       species: epithetOf(scientific).split(" ")[0],
       ...infraValues,
       current: "Yes",
+      ...(input.citation?.trim() ? { citation: input.citation.trim() } : {}),
       createdOn: today(),
       createdBy: CURRENT_USER_NAME,
     },
@@ -259,7 +263,7 @@ export function commitAppendTaxon(input: { kingdom: Kingdom; group: Taxon["group
  * A species record moved by a split above it (version 2): its place in the hierarchy changes and, when its genus or species
  * changed, its name too ("Macropus rufus" becomes "Osphranter rufus"); the old name is kept as a synonym, as a Rename does.
  */
-export function retargetTaxa(changes: { id: string; scientific: string; ranks: Taxon["ranks"] }[]) {
+export function retargetTaxa(changes: { id: string; scientific: string; ranks: Taxon["ranks"]; /** A rename's Citation, for the taxon renamed and not the ones that follow it. */ citation?: string }[]) {
   if (!changes.length) return;
   useTxStore.setState((s) => ({
     taxa: s.taxa.map((t) => {
@@ -271,7 +275,7 @@ export function retargetTaxa(changes: { id: string; scientific: string; ranks: T
         ...t,
         scientific: c.scientific,
         ranks: c.ranks,
-        values: { ...t.values, family: c.ranks.family, genus: c.ranks.genus, ...(t.values.order !== undefined ? { order: c.ranks.order } : {}), species: words[1] ?? t.values.species },
+        values: { ...t.values, family: c.ranks.family, genus: c.ranks.genus, ...(t.values.order !== undefined ? { order: c.ranks.order } : {}), species: words[1] ?? t.values.species, ...(c.citation ? { citation: c.citation } : {}) },
         synonyms: renamed ? [asSynonym(t, t.scientific), ...t.synonyms] : t.synonyms,
       };
     }),

@@ -1,22 +1,12 @@
 // What can be added where, and how a new record starts out.
 //
-// The hierarchy: the business's data model sheet of 20 Nov 2026 ("what can go under where") for events, which replaced the nesting rule of 10 Nov 2026
-// ("any event can have any event"), and the designer's rules of 28 Sept 2026 for the records inside an event:
-//   Project > Site, Ramble, Transect, Quadrat, Block, Trap, Custom event, Opportune: every event type but those the sheet marks "must have a parent event"
-//          (Visit, Point intercept), and every occurrence and observation
-//   An event can hold the events `CHILD_EVENTS` lists for its type (the sheet's "Allowed children events"):
-//          Site:            Site, Visit, Ramble, Transect, Block, Trap, Custom event, Opportune, Point intercept
-//          Visit*:          Site, Ramble, Transect, Trap, Custom event, Opportune, Point intercept
-//          Ramble:          Site, Visit, Transect, Trap, Custom event, Opportune, Point intercept
-//          Transect:        Site, Visit, Ramble, Trap, Custom event, Opportune, Point intercept
-//          Block:           Site, Visit, Ramble, Transect, Trap, Custom event, Opportune, Point intercept
-//          Trap:            Site, Visit, Trap, Custom event, Opportune, Point intercept
-//          Custom event:    Site, Visit, Ramble, Transect, Block, Trap, Custom event, Opportune, Point intercept
-//          Opportune:       Visit, Ramble, Transect, Block, Trap, Custom event, Opportune, Point intercept
-//          Point intercept*: Visit, Custom event (the sheet's copy we hold is cut off after these two)
-//          (* = must have a parent event; the sheet calls a Trap a "Trap Array" and a Custom event "Custom")
-//   The sheet has no Quadrat: it is kept, inside every event but a Point intercept and a Quadrat, and holding what a Transect holds (open, for the designer).
-//   Marked "(?)" on the sheet and allowed here: a Trap inside a Ramble and inside a Transect.
+// The hierarchy. Which event an event may hold is the business's sheet "Event_allowedchildrenevents.xlsx" (the designer, 18 Nov 2026),
+// kept as `ALLOWED_CHILD_EVENTS` below and read by `canContain` and `childOptions`, so no menu and no save can disagree with it. It
+// replaced "any event can have any event" (10 Nov 2026) and "a Site is only ever directly under the project" (28 Sept 2026).
+//   Project > every event type except those the sheet stars ("* = must have a parent event": Visit and Point intercept), and every
+//          occurrence and observation
+//   an event > the events its row of the sheet lists (a Visit holds no Visit or Block; a Block, Ramble or Transect holds none of its own
+//          type; a Point intercept holds only a Visit or a Custom event; an Opportune holds no Site), and every occurrence and observation
 //   any event or sub-event > Occurrences (Individual, Population) and Observations (Individual, Population,
 //          Non-biotic, Community) ("Observation can sit under an event or sub-event")
 //   Occurrence > exactly one Observation of the same type (Individual or Population)
@@ -39,20 +29,18 @@ import { TYPE_DESCRIPTIONS, eventLabels, hasOwnFrame, eventSections, observation
 
 export const SAMPLING_TYPES = ["Transect", "Quadrat", "Block", "Ramble", "Trap", "Opportune", "Point intercept", "Custom event"] as const;
 
-/** Every event type that can be added inside another event (a Site too, since the sheet of 20 Nov 2026 allows one inside most events). */
-const SUB_EVENT_TYPES = ["Site", "Visit", ...SAMPLING_TYPES] as const;
+/** Every event type, in the order the menus list them. */
+const EVENT_TYPES = ["Site", "Visit", ...SAMPLING_TYPES] as const;
 
-/** The events the business's sheet marks "must have a parent event": never added directly under the project. */
-const NEEDS_PARENT_EVENT = ["Visit", "Point intercept"];
-
-/** What each event may hold (the sheet's "Allowed children events"), in one place so every path that creates or moves a record asks the same question. */
-const CHILD_EVENTS: Record<string, readonly string[]> = {
+/**
+ * The business's sheet "Event_allowedchildrenevents.xlsx" (18 Nov 2026): for each event, the events it may hold directly. The sheet's
+ * names are mapped to the app's: Trap Array is "Trap", Custom is "Custom event". Edit the sheet's rows here and nowhere else.
+ */
+const ALLOWED_CHILD_EVENTS: Record<string, readonly string[]> = {
   Site: ["Site", "Visit", "Ramble", "Transect", "Block", "Trap", "Custom event", "Opportune", "Point intercept"],
   Visit: ["Site", "Ramble", "Transect", "Trap", "Custom event", "Opportune", "Point intercept"],
-  Ramble: ["Site", "Visit", "Transect", "Trap", "Custom event", "Opportune", "Point intercept"],
-  Transect: ["Site", "Visit", "Ramble", "Trap", "Custom event", "Opportune", "Point intercept"],
-  // The sheet has no Quadrat: it holds what a Transect holds, and sits inside every event but a Point intercept and a Quadrat (see `canContain`).
-  Quadrat: ["Site", "Visit", "Ramble", "Trap", "Custom event", "Opportune", "Point intercept"],
+  Ramble: ["Site", "Visit", "Transect", "Trap", "Custom event", "Opportune", "Point intercept"], // Trap marked "?" in the sheet
+  Transect: ["Site", "Visit", "Ramble", "Trap", "Custom event", "Opportune", "Point intercept"], // Trap marked "?" in the sheet
   Block: ["Site", "Visit", "Ramble", "Transect", "Trap", "Custom event", "Opportune", "Point intercept"],
   Trap: ["Site", "Visit", "Trap", "Custom event", "Opportune", "Point intercept"],
   "Custom event": ["Site", "Visit", "Ramble", "Transect", "Block", "Trap", "Custom event", "Opportune", "Point intercept"],
@@ -60,30 +48,33 @@ const CHILD_EVENTS: Record<string, readonly string[]> = {
   "Point intercept": ["Visit", "Custom event"],
 };
 
+/** The sheet's "*": these events must have a parent event, so they are never offered directly under the project. */
+const NEEDS_PARENT_EVENT: readonly string[] = ["Visit", "Point intercept"];
+
+/** The sheet has no Quadrat: it follows Transect, as a parent and as a child (designer, 18 Nov 2026). */
+const FOLLOWS: Record<string, string> = { Quadrat: "Transect" };
+
+/** The event types that may sit directly inside an event of `parentType`, or directly under the project when `parentType` is `null`. */
+export function allowedChildEvents(parentType: string | null): string[] {
+  const row = parentType === null ? null : (ALLOWED_CHILD_EVENTS[FOLLOWS[parentType] ?? parentType] ?? []);
+  return EVENT_TYPES.filter((type) => {
+    const sheetType = FOLLOWS[type] ?? type;
+    return row ? row.includes(sheetType) : !NEEDS_PARENT_EVENT.includes(sheetType);
+  });
+}
+
 /**
  * Whether a record of `childKind` and `childType` may sit directly inside `parent` (`null` = the project).
- * Events: under the project unless the sheet says the event must have a parent (a Visit, a Point intercept); inside an event only what that event's type lists
- * (`CHILD_EVENTS`), and a Quadrat (not on the sheet) inside any event but a Point intercept or a Quadrat.
+ * Events: the events the sheet lists for the parent (`ALLOWED_CHILD_EVENTS`); under the project, every event but a Visit or a Point intercept.
  * Occurrences and observations: under the project or any event; an observation under an occurrence of its own type, and only one.
  */
 export function canContain(parent: Pick<SurveyRecord, "kind" | "type"> | null, childKind: RecordKind, childType: string): boolean {
-  if (!parent) return !(childKind === "event" && NEEDS_PARENT_EVENT.includes(childType));
-  if (parent.kind === "event") {
-    if (childKind !== "event") return true;
-    // The sheet has no Quadrat. It is kept inside every event but a Point intercept and another Quadrat (the sample data has Quadrats in a Transect).
-    if (childType === "Quadrat") return parent.type !== "Point intercept" && parent.type !== "Quadrat";
-    return (CHILD_EVENTS[parent.type] ?? []).includes(childType);
-  }
+  if (!parent) return childKind !== "event" || allowedChildEvents(null).includes(childType);
+  if (parent.kind === "event") return childKind !== "event" || allowedChildEvents(parent.type).includes(childType);
   if (parent.kind === "occurrence") return childKind === "observation" && childType === parent.type;
   return false;
 }
 
-/** The event types that may sit directly inside an event of `parentType`, or directly under the project when `parentType` is `null`: the same rule as
- *  `canContain`, as a list (the event-type change and the Add menus ask it this way). */
-export function allowedChildEvents(parentType: string | null): string[] {
-  const parent = parentType === null ? null : ({ kind: "event", type: parentType } as Pick<SurveyRecord, "kind" | "type">);
-  return SUB_EVENT_TYPES.filter((t) => canContain(parent, "event", t));
-}
 
 export interface ChildOption {
   kind: RecordKind;
@@ -111,9 +102,8 @@ export function childOptions(parent: SurveyRecord | null, children: SurveyRecord
     option("observation", "Non-biotic"),
     option("observation", "Community"),
   ];
-  // Directly under the project: every event type that need not have a parent, occurrence and observation.
-  if (!parent) return [...SUB_EVENT_TYPES.filter((t) => canContain(null, "event", t)).map((t) => option("event", t)), ...records];
-  if (parent.kind === "event") return [...SUB_EVENT_TYPES.filter((t) => canContain(parent, "event", t)).map((t) => option("event", t)), ...records];
+  // Under the project or an event: the events the sheet allows there (`allowedChildEvents`), then every occurrence and observation.
+  if (!parent || parent.kind === "event") return [...allowedChildEvents(parent?.type ?? null).map((t) => option("event", t)), ...records];
   if (parent.kind === "occurrence") {
     // An occurrence carries exactly one observation, of its own type.
     return children.some((c) => c.kind === "observation") ? [] : [option("observation", parent.type)];
@@ -151,7 +141,7 @@ export function nextCode(kind: RecordKind, type: string, records: SurveyRecord[]
 /** The event types `record` may be changed to: allowed under its parent, and able to hold the events inside it. Empty for anything that is not an event. */
 export function eventTypeChoices(record: Pick<SurveyRecord, "kind" | "type">, parent: SurveyRecord | null, children: SurveyRecord[]): string[] {
   if (record.kind !== "event") return [];
-  return SUB_EVENT_TYPES.filter(
+  return EVENT_TYPES.filter(
     (t) => t !== record.type && canContain(parent, "event", t) && children.every((c) => c.kind !== "event" || allowedChildEvents(t).includes(c.type)),
   );
 }

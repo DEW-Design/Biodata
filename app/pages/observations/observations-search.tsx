@@ -16,7 +16,7 @@ import type { SAMapMarker } from "@/app/pages/_shared/map-search/sa-map";
 import type { DrawLayerHandle, DrawLayerState } from "@/components/custom/draw-map/draw-layer";
 import { MapZoomButtons } from "@/app/pages/_shared/map-search/map-zoom-buttons";
 import type { Map as LeafletMap } from "leaflet";
-import { ArrowNarrowLeft, ArrowNarrowRight, Circle, Download01, Feather, File07, FileDownload01, FileLock01, Folder, Map01, Map02, Pentagon, Plus, Printer, RefreshCcw01, SearchLg, Target04, Upload01, UserPlus01, XClose, Table as TableIcon } from "@untitledui/icons";
+import { ArrowNarrowLeft, ArrowNarrowRight, Download01, Feather, File07, FileDownload01, FileLock01, Folder, Map01, Map02, Plus, Printer, RefreshCcw01, SearchLg, Target04, Upload01, UserPlus01, XClose, Table as TableIcon } from "@untitledui/icons";
 import { Button } from "@/components/base/buttons/button";
 import { Dropdown } from "@/components/base/dropdown/dropdown";
 import { Badge } from "@/components/base/badges/badges";
@@ -33,7 +33,8 @@ import { SignUpPromptModal } from "@/app/pages/_shared/guest-action-gate";
 import { PrimaryRail } from "@/app/pages/_shared/primary-rail";
 import { sectionIcons } from "@/app/pages/_shared/nav-icons";
 import { AppHeader } from "@/app/pages/_shared/app-header";
-import { SA_NATIONAL_PARKS, WHOLE_STATE_SOURCE, boundaryName, isPointBoundary, isPointInAnyBoundary, isRecordInAnyBoundary, blockCentre, generalisedBlock, wholeStateBoundary, type Boundary } from "@/app/pages/_shared/map-search/geo";
+import { DRAW_TOOLS, SA_NATIONAL_PARKS, WHOLE_STATE_SOURCE, boundaryName, isPointBoundary, isPointInAnyBoundary, isRecordInAnyBoundary, blockCentre, generalisedBlock, wholeStateBoundary, type Boundary, type DrawTool } from "@/app/pages/_shared/map-search/geo";
+import { DRAW_TOOL_ICON } from "@/app/pages/_shared/map-search/draw-tool-buttons";
 import { parseShapefileUpload, type ShapefileLayer } from "@/app/pages/_shared/map-search/shapefile";
 import {
   searchEvents,
@@ -62,7 +63,7 @@ import { readExploreSearch, saveExploreSearch, useExploreSearchHydrated } from "
 import { DatasetBreadcrumb, DatasetErrorMap } from "@/app/pages/observations/dataset-error-map";
 import { useUserRole } from "@/lib/use-user-role";
 import { useRoleHref } from "@/lib/use-role-href";
-import { navForRole, keyHref, type NavNode } from "@/lib/registered-user-nav";
+import { DLA_SECTION_LABEL, navForRole, keyHref, type NavNode } from "@/lib/registered-user-nav";
 import { cx } from "@/utils/cx";
 import { MAP_CONTROLS_Z_INDEX } from "@/lib/layers";
 import { SplitHandle } from "@/components/custom/split-handle/split-handle";
@@ -123,11 +124,14 @@ function matchesKeyword(haystack: string, keyword: string): boolean {
 // Ranked, so the eye has an order (designer, 23 Oct 2026: "bring in some hierarchy"): what is happening first (the title, 14/600 primary, with the tool's icon in the colour the shape is drawn in on the map), how to do it
 // under it (12/400 tertiary, the supporting-line layer of a result row), and the way out last and quietest (Tertiary: no fill until pointed at). Title and hint are two lines of 20px and 16px, the height of the Cancel button
 // and of the icon tile beside them (36px), so the row has one height and 8px of room all round. Corners are concentric all the way in: the bar's 16px, less the 8px between its edge and the icon tile and the button, is the 8px both have (2.13).
-function DrawStatusBar({ state, onCancel, onUndo, className }: { state: DrawLayerState; onCancel: () => void; onUndo: () => void; className?: string }) {
-  const kind = state.tool === "circle" ? "circle" : "polygon";
-  const Icon = kind === "circle" ? Circle : Pentagon;
+function DrawStatusBar({ state, pointing, onCancel, onUndo, className }: { state: DrawLayerState; pointing: boolean; onCancel: () => void; onUndo: () => void; className?: string }) {
+  // The circle and the polygon are drawn by the drawing layer, which says what it is waiting for; a point is marked by the map's own point tool and has one line.
+  const kind: DrawTool = pointing ? "point" : state.tool === "circle" ? "circle" : "polygon";
+  const Icon = DRAW_TOOL_ICON[kind];
   const hint =
-    kind === "circle"
+    kind === "point"
+      ? DRAW_TOOLS.point.hint
+      : kind === "circle"
       ? "Press for the centre and drag out to the size you want."
       : state.points === 0
         ? "Click the map to place the first corner."
@@ -147,11 +151,11 @@ function DrawStatusBar({ state, onCancel, onUndo, className }: { state: DrawLaye
         <Icon className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="m-0 text-sm font-semibold text-primary">{kind === "circle" ? "Adding a circle" : "Adding a polygon"}</p>
+        <p className="m-0 text-sm font-semibold text-primary">{DRAW_TOOLS[kind].title}</p>
         <p className="m-0 text-xs text-balance text-tertiary">{hint}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {kind === "polygon" && state.points > 0 && (
+        {kind === "polygon" && !pointing && state.points > 0 && (
           <Button color="secondary" size="sm" iconLeading={ArrowNarrowLeft} onPress={onUndo}>
             Undo
           </Button>
@@ -283,8 +287,14 @@ function ObservationsSearch() {
   // its own bar and gives it commands.
   const drawRef = useRef<DrawLayerHandle>(null);
   const [drawState, setDrawState] = useState<DrawLayerState>({ tool: null, points: 0 });
-  const activeDrawTool = drawState.tool;
-  const setActiveDrawTool = (tool: "circle" | "polygon" | null) => (tool ? drawRef.current?.start(tool) : drawRef.current?.cancel());
+  // A point is not drawn by that layer: the map's own point tool places it (`pointing`), so the tool that is active is the layer's, or the point.
+  const [pointing, setPointing] = useState(false);
+  const activeDrawTool: DrawTool | null = drawState.tool ?? (pointing ? "point" : null);
+  const setActiveDrawTool = (tool: DrawTool | null) => {
+    setPointing(tool === "point");
+    if (tool === "circle" || tool === "polygon") drawRef.current?.start(tool);
+    else drawRef.current?.cancel();
+  };
   const [keyword, setKeyword] = useState(restored?.keyword ?? urlQuery ?? "");
   const [entityTab, setEntityTab] = useState<EntityTab>("projects");
   // Species mode vs. the Projects view. Explore always opens on Species (species first, per the designer): it does not inherit the tab from the saved search.
@@ -670,7 +680,7 @@ function ObservationsSearch() {
       setDlaSignUpOpen(true);
       return;
     }
-    const dlaSection = nav.find((section) => section.label === "Data Licencing Agreement (DLA)");
+    const dlaSection = nav.find((section) => section.label === DLA_SECTION_LABEL);
     if (dlaSection) goToSection(dlaSection);
   };
 
@@ -1083,7 +1093,7 @@ function ObservationsSearch() {
 
   // ── Adding an area: one menu, then a short flow for that method only ──
   const startAdding = (key: string) => {
-    if (key === "circle" || key === "polygon") {
+    if (key === "circle" || key === "polygon" || key === "point") {
       // A shape is drawn on the map, so drawing while the table is full screen brings the map back first.
       setTableFullscreen(false);
       setAddingMethod("draw");
@@ -1105,8 +1115,9 @@ function ObservationsSearch() {
       </Button>
       <Dropdown.Popover placement="bottom right" className="w-56">
         <Dropdown.Menu aria-label="Add a search area" onAction={(key) => startAdding(String(key))}>
-          <Dropdown.Item id="circle" label="Add a circle" icon={Circle} />
-          <Dropdown.Item id="polygon" label="Add a polygon" icon={Pentagon} />
+          <Dropdown.Item id="circle" label={DRAW_TOOLS.circle.menu} icon={DRAW_TOOL_ICON.circle} />
+          <Dropdown.Item id="polygon" label={DRAW_TOOLS.polygon.menu} icon={DRAW_TOOL_ICON.polygon} />
+          <Dropdown.Item id="point" label={DRAW_TOOLS.point.menu} icon={DRAW_TOOL_ICON.point} />
           <Dropdown.Separator />
           {/* Target04 is the coordinates icon everywhere else (the Coordinates tab of the extent picker and the DLA map); MarkerPin02 is a point, and Mark a point now takes it. */}
           <Dropdown.Item id="coordinates" label="Enter coordinates" icon={Target04} />
@@ -1223,7 +1234,7 @@ function ObservationsSearch() {
         boundaries={mapBoundaries}
         onBoundaryAdd={addManualBoundary}
         activeDrawTool={activeDrawTool}
-        onDrawToolChange={(tool) => setActiveDrawTool(tool === "point" ? null : tool)}
+        onDrawToolChange={setActiveDrawTool}
         drawRef={drawRef}
         onDrawState={setDrawState}
         fitPaddingTopLeft={padTopLeft}
@@ -1341,7 +1352,7 @@ function ObservationsSearch() {
             <MapZoomButtons map={mapInstance} className="pointer-events-auto shrink-0" />
           </div>
           {activeDrawTool && (
-            <DrawStatusBar state={drawState} onCancel={cancelAdding} onUndo={() => drawRef.current?.undo()} className="self-center @min-[1500px]:absolute @min-[1500px]:bottom-0 @min-[1500px]:left-1/2 @min-[1500px]:-translate-x-1/2" />
+            <DrawStatusBar state={drawState} pointing={pointing} onCancel={cancelAdding} onUndo={() => drawRef.current?.undo()} className="self-center @min-[1500px]:absolute @min-[1500px]:bottom-0 @min-[1500px]:left-1/2 @min-[1500px]:-translate-x-1/2" />
           )}
         </div>
         </div>

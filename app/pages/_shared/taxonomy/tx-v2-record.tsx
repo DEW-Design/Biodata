@@ -3,15 +3,18 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertFullWidth } from "@/components/application/alerts/alerts";
-import { File06 } from "@untitledui/icons";
+import { Edit05, File06 } from "@untitledui/icons";
 import { Tab, TabList, TabPanel, Tabs } from "@/components/application/tabs/tabs";
+import { toast } from "@/components/application/toast/toast";
 import { Button } from "@/components/base/buttons/button";
+import { RecordActionBar } from "@/app/pages/_shared/record-action-bar";
 import { HeroMeta, RecordBackLink, RecordHero } from "@/app/pages/_shared/record-hero";
 import { TX_ROOT, tabsFor, type TabDef, type Taxon } from "@/app/pages/_shared/taxonomy/tx-data";
 import { NOT_PROVIDED } from "@/app/pages/_shared/taxonomy/tx-fields";
-import { lineage, nsxOf, rankIndex, useTaxonNodes, type TaxonNode } from "@/app/pages/_shared/taxonomy/tx-hierarchy";
+import { TaxonTabContent, TaxonTableEditor } from "@/app/pages/_shared/taxonomy/tx-editor";
+import { lineage, nsxOf, rankIndex, saveNodeDetails, useTaxonNodes, type TaxonNode } from "@/app/pages/_shared/taxonomy/tx-hierarchy";
 import { useTaxaHydrated } from "@/app/pages/_shared/taxonomy/tx-store";
-import { SpeciesRecord, TAB_ICON, TabView } from "@/app/pages/_shared/taxonomy/tx-records";
+import { Card, DiscardChangesModal, EditBar, SpeciesRecord, TAB_ICON, TabView } from "@/app/pages/_shared/taxonomy/tx-records";
 import { useRoleHref } from "@/lib/use-role-href";
 import { cx } from "@/utils/cx";
 
@@ -22,7 +25,12 @@ import { cx } from "@/utils/cx";
 // well"). Every tab keeps its fields, except a field that names a rank below the taxon's own (an order has no Family,
 // Genus, Species, Author or infraspecific fields): the designer, "I only wanted you to remove details related to lower
 // ranks".
-// Open: editing a higher taxon, and its Synonyms view; Rename, Combine and Split for higher ranks.
+// Editing (the designer, 4 Dec 2026: "the edit option is currently only available in the species level. It must be available across all taxa levels"): a higher
+// taxon is edited in place on the same cards as a species (4.8), from an "Edit <rank>" button in its card, with the same bar at the foot. The fields its place in the
+// hierarchy gives it (its higher taxa, its order, family and genus, and the species and infraspecific names of an infraspecies) are shown and not editable: a
+// name is changed with Rename, and where a taxon sits with Split and Combine. What is saved (its Citation, its other fields, its tables) is kept by node id
+// (`saveNodeDetails`, tx-hierarchy.ts) and travels with the taxon when it is renamed.
+// Open: a higher taxon's Synonyms view.
 
 /** Facts read as label over value, the record's view treatment (tx-fields.tsx, "readonly"). */
 export function ValueGrid({ items, className }: { items: { label: string; value: string; italic?: boolean }[]; className?: string }) {
@@ -36,6 +44,15 @@ export function ValueGrid({ items, className }: { items: { label: string; value:
       ))}
     </dl>
   );
+}
+
+/** The fields of a higher taxon's page that its place in the hierarchy gives it: shown, never edited, and not kept with what is saved. */
+const DERIVED = new Set(["higherTaxaLevel", "higherTaxaName", "order", "family", "genus", "species", "subspecific", ...[1, 2, 3].flatMap((n) => [`infraRank${n}`, `infraName${n}`])]);
+const STAMPS = new Set(["createdOn", "createdBy"]);
+
+/** A tab with the derived fields drawn as read only values, for the edit. */
+function lockDerived(tab: TabDef): TabDef {
+  return tab.kind === "grid" ? { ...tab, sections: tab.sections.map((sec) => ({ ...sec, rows: sec.rows.map((row) => row.map((d) => (DERIVED.has(d.id) ? { ...d, kind: "readonly" as const } : d))) })) } : tab;
 }
 
 /** The rank each name field belongs to; a field whose rank is below the taxon's own is left off its page. */
@@ -90,6 +107,8 @@ const asTaxon = (n: TaxonNode, path: TaxonNode[]): Taxon => ({
   author: "",
   current: n.current,
   values: {
+    // What was recorded on the page (its Citation, an edit), under what the hierarchy gives the taxon.
+    ...n.details?.values,
     // Higher Taxa as a species record holds it: its order (fauna) or class (flora); a taxon at or above that rank takes
     // the rank above it instead.
     ...higherTaxa(n, path),
@@ -98,7 +117,7 @@ const asTaxon = (n: TaxonNode, path: TaxonNode[]): Taxon => ({
     createdOn: n.createdOn ?? "",
     createdBy: n.createdBy ?? "",
   },
-  tables: {},
+  tables: n.details?.tables ?? {},
   synonyms: [],
   parents: [],
   children: [],
@@ -109,42 +128,86 @@ function HigherRecord({ node, nodes }: { node: TaxonNode; nodes: TaxonNode[] }) 
   const router = useRouter();
   const successors = (node.became ?? []).map((id) => nodes.find((n) => n.id === id)).filter((n): n is TaxonNode => !!n);
   const [tab, setTab] = useState("main");
+  const [draft, setDraft] = useState<Taxon | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const tabs = tabsAt(tabsFor(node.kingdom), node.rank);
   const path = lineage(nodes, node.id);
   const taxon = asTaxon(node, path);
+  const rankLabel = node.rank.toLowerCase();
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(taxon);
+
+  const save = () => {
+    if (!draft) return;
+    saveNodeDetails(node.id, { values: Object.fromEntries(Object.entries(draft.values).filter(([k]) => !DERIVED.has(k) && !STAMPS.has(k))), tables: draft.tables });
+    toast.success(`${node.rank} saved`, { description: node.name });
+    setDraft(null);
+  };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto pb-6">
-      <RecordBackLink href={roleHref(TX_ROOT)}>All taxa</RecordBackLink>
-      <RecordHero eyebrow={`${node.kingdom} ${node.rank.toLowerCase()}`} title={node.name}>
-        <HeroMeta label="NSX Code">{nsxOf(node) ?? NOT_PROVIDED}</HeroMeta>
-        <HeroMeta label="Status">{node.current ? "Current" : "Superseded"}</HeroMeta>
-      </RecordHero>
-      {!node.current && (
-        <div className="px-6 pt-4">
-          <AlertFullWidth
-            contained
-            wrap
-            color="gray"
-            title="This taxon is no longer current"
-            description={successors.length ? `It was split into ${successors.map((s) => s.name).join(", ")}.` : "It can be viewed, but not changed."}
-            confirmLabel={successors.length ? `Open ${successors[0].name}` : "All taxa"}
-            onConfirm={() => router.push(roleHref(successors.length ? `${TX_ROOT}/record?id=${encodeURIComponent(successors[0].id)}` : TX_ROOT))}
-          />
-        </div>
-      )}
-      <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))} className="px-6 pt-6">
-        <div className="-mb-1.5 overflow-x-auto pb-1.5">
-          <TabList aria-label={`${node.rank} details`} type="underline" items={tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id] ?? File06 }))} className="w-max min-w-full">
-            {(item) => <Tab id={item.id} label={item.label} icon={item.icon} />}
-          </TabList>
-        </div>
-        {tabs.map((t) => (
-          <TabPanel key={t.id} id={t.id} className="pt-4">
-            <TabView tab={t} taxon={taxon} taxa={[]} />
-          </TabPanel>
-        ))}
-      </Tabs>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-6">
+        <RecordBackLink href={roleHref(TX_ROOT)}>All taxa</RecordBackLink>
+        <RecordHero
+          eyebrow={`${node.kingdom} ${rankLabel}`}
+          title={node.name}
+          actions={<RecordActionBar onDark primary={{ id: "edit", label: `Edit ${rankLabel}`, icon: Edit05, isDisabled: !!draft || !node.current, onPress: () => setDraft(taxon) }} />}
+        >
+          <HeroMeta label="NSX Code">{nsxOf(node) ?? NOT_PROVIDED}</HeroMeta>
+          <HeroMeta label="Status">{node.current ? "Current" : "Superseded"}</HeroMeta>
+        </RecordHero>
+        {!node.current && (
+          <div className="px-6 pt-4">
+            <AlertFullWidth
+              contained
+              wrap
+              color="gray"
+              title="This taxon is no longer current"
+              description={successors.length ? `It was split into ${successors.map((s) => s.name).join(", ")}.` : "It can be viewed, but not changed."}
+              confirmLabel={successors.length ? `Open ${successors[0].name}` : "All taxa"}
+              onConfirm={() => router.push(roleHref(successors.length ? `${TX_ROOT}/record?id=${encodeURIComponent(successors[0].id)}` : TX_ROOT))}
+            />
+          </div>
+        )}
+        <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))} className="px-6 pt-6">
+          <div className="-mb-1.5 overflow-x-auto pb-1.5">
+            <TabList aria-label={`${node.rank} details`} type="underline" items={tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id] ?? File06 }))} className="w-max min-w-full">
+              {(item) => <Tab id={item.id} label={item.label} icon={item.icon} />}
+            </TabList>
+          </div>
+          {tabs.map((t) => (
+            <TabPanel key={t.id} id={t.id} className="pt-4">
+              {draft ? (
+                // One editing card per card shown in view mode, titled the same, so no heading repeats.
+                t.kind === "table" ? (
+                  <div className="flex flex-col gap-4">
+                    {t.tables.map((table) => (
+                      <Card key={table.id} title={table.title} editing>
+                        <TaxonTableEditor table={table} draft={draft} onChange={setDraft} />
+                      </Card>
+                    ))}
+                  </div>
+                ) : (
+                  <Card title={t.label} editing>
+                    <TaxonTabContent tab={lockDerived(t)} draft={draft} onChange={setDraft} bare />
+                  </Card>
+                )
+              ) : (
+                <TabView tab={t} taxon={taxon} taxa={[]} />
+              )}
+            </TabPanel>
+          ))}
+        </Tabs>
+      </div>
+      {draft && <EditBar subject={node.name} dirty={dirty} onCancel={() => (dirty ? setConfirm(true) : setDraft(null))} onSave={save} />}
+      <DiscardChangesModal
+        isOpen={confirm}
+        onOpenChange={setConfirm}
+        description={`The changes you made to this ${rankLabel} will be lost.`}
+        onConfirm={() => {
+          setDraft(null);
+          setConfirm(false);
+        }}
+      />
     </div>
   );
 }

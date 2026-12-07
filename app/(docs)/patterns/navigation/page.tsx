@@ -29,7 +29,7 @@ const demoSections = [
   { label: "Home", icon: HomeLine },
   { label: "Projects", icon: Folder },
   { label: "Explore", icon: Map01 },
-  { label: "Data Licencing Agreement (DLA)", icon: FileLock01 },
+  { label: "Restricted data access request (DLA)", icon: FileLock01 },
 ];
 
 // A recreation of the rail and contextual sidebar, not a shared component (see "Not fully reusable" below).

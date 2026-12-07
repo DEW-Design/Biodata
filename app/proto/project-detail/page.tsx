@@ -1073,7 +1073,7 @@ const railSections: { label: string; icon: FC<{ className?: string }> }[] = [
   { label: "Home", icon: HomeLine },
   { label: "Projects", icon: Folder },
   { label: "Observations", icon: Eye },
-  { label: "Data Licencing Agreement (DLA)", icon: FileLock01 },
+  { label: "Restricted data access request (DLA)", icon: FileLock01 },
   { label: "Nominate Sensitive Species", icon: Feather },
   { label: "Template Finder", icon: FileSearch01 },
   { label: "Reports", icon: BarChart01 },
