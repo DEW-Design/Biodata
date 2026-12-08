@@ -882,3 +882,10 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-07] Activity feed ingested from Untitled UI (OVR-032), with the CLI's rewrite of audited files reverted - `2026-12-07-05-activity-feed-ingested-from-untitled-ui-ovr-032.md`
 - [2026-12-07] The DLA request is two steps: the request, then a review - `2026-12-07-06-the-dla-request-is-two-steps-the-request.md`
 - [2026-12-07] The registered users edition's changes merged into main: tranche 1 text changes, the Activity feed, the... - `2026-12-07-07-the-registered-users-edition-s-changes-merged-into.md`
+- [2026-12-07] The progress bar is back on the DLA request form - `2026-12-07-08-the-progress-bar-is-back-on-the-dla.md`
+- [2026-12-08] Each methodology added to a project is numbered - `2026-12-08-01-each-methodology-added-to-a-project-is-numbered.md`
+- [2026-12-08] The project page's Add a restriction asks what Add Project asks - `2026-12-08-02-the-project-page-s-add-a-restriction-asks.md`
+- [2026-12-08] IIA contact details is hidden - `2026-12-08-03-iia-contact-details-is-hidden.md`
+- [2026-12-08] The Indigenous Information Authority field carries its short name, IIA - `2026-12-08-04-the-indigenous-information-authority-field-carries-its-short.md`
+- [2026-12-08] The BCM project is brought in and heads the projects list - `2026-12-08-05-the-bcm-project-is-brought-in-and-heads.md`
+- [2026-12-08] The registered users edition's 8 Dec changes brought in: restrictions card, IIA field, methodology numbers,... - `2026-12-08-06-the-registered-users-edition-s-8-dec-changes.md`
