@@ -204,8 +204,6 @@ export function DlaForm({
         <FormSectionList
           heading="Data access request"
           groups={[{ sections: sectionItems }]}
-          // No "n of N complete" bar over two steps (Add Project turns it off the same way, 17 Nov 2026): the two steps and the one you are on say it.
-          showProgress={false}
           progress={{ done: sectionItems.filter((i) => i.status === "complete").length, total: STEPS.length }}
           onSelect={(id) => proceed(id as Step)}
         />
