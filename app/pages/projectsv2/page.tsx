@@ -185,7 +185,7 @@ function ProjectHeader({ name, view, setView }: { name: string; view: "tree" | "
   return (
     <header className="h-[172px] shrink-0 border-b border-brand-100 bg-brand-50">
       <div className="h-[53px] bg-brand-800 px-4 py-2 text-white">
-        <p className="text-xs font-medium uppercase leading-[18px]">Project</p>
+        <p className="font-barlow text-xs font-medium uppercase leading-[18px]">Project</p>
         <h2 className="truncate text-base font-medium leading-6">{name}</h2>
       </div>
 
@@ -371,7 +371,7 @@ export default function ProjectsV2Page() {
   const project = projects.find(([id]) => id === projectId) ?? projects[0];
 
   return (
-    <div className="h-screen min-h-[720px] min-w-[1440px] overflow-hidden bg-white font-barlow">
+    <div className="h-screen min-h-[720px] min-w-[1440px] overflow-hidden bg-white font-body">
       <div className="flex h-full">
         <Sidebar />
         <ProjectList selected={projectId} onSelect={setProjectId} />

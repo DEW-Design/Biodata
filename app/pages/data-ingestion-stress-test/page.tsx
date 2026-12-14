@@ -2120,9 +2120,9 @@ function StructureTree({
 
   return (
     <aside aria-label="Structure" className="flex w-[286px] shrink-0 flex-col overflow-y-auto border-r border-secondary bg-secondary p-4">
-      <p className="mb-3 text-xs font-semibold tracking-wide text-quaternary uppercase">Structure</p>
+      <p className="font-barlow mb-3 text-xs font-semibold tracking-wide text-quaternary uppercase">Structure</p>
 
-      <p className="mb-2 text-xs font-semibold tracking-wide text-quaternary uppercase">Resolved</p>
+      <p className="font-barlow mb-2 text-xs font-semibold tracking-wide text-quaternary uppercase">Resolved</p>
       <TreeView
         aria-label="Resolved record structure"
         showConnectors
@@ -2143,7 +2143,7 @@ function StructureTree({
 
       {unresolvedRecords.length > 0 && (
         <>
-          <p className="mt-4 mb-2 text-xs font-semibold tracking-wide text-quaternary uppercase">
+          <p className="font-barlow mt-4 mb-2 text-xs font-semibold tracking-wide text-quaternary uppercase">
             Unresolved{unresolvedRecords.length > UNRESOLVED_PAGE_SIZE ? ` (${visibleUnresolvedRecords.length} of ${unresolvedRecords.length})` : ""}
           </p>
           <TreeView aria-label="Unresolved records - hierarchy couldn't be confirmed" selectionMode="single" selectedKeys={selectedKey ? [selectedKey] : []} onSelectionChange={handleSelectionChange} className="w-full">

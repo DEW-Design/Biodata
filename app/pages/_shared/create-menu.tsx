@@ -67,7 +67,7 @@ export function CreateMenu() {
   return (
     <>
       <Dropdown.Root>
-        <Button color="primary" iconLeading={Plus} iconTrailing={ChevronDown} aria-label="Add">
+        <Button color="primary" size="md" iconLeading={Plus} iconTrailing={ChevronDown} aria-label="Add">
           Add
         </Button>
         <Dropdown.Popover placement="bottom right">
