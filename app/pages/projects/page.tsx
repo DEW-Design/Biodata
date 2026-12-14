@@ -215,7 +215,7 @@ function ProjectHeader() {
     <Inspectable label="Composed project header + BadgeWithDot" source="components/base/badges/badges.tsx + app/pages/projects/page.tsx" tokens={headerTokens}>
       <header>
         <div className="bg-brand-solid px-4 py-4 text-white">
-          <p className="mb-1 text-xs font-semibold uppercase">Project</p>
+          <p className="font-barlow mb-1 text-xs font-semibold uppercase">Project</p>
           <h2 className="text-lg font-medium">Kangaroo Island Wildlife Rehabilitation</h2>
         </div>
         <div className="grid h-16 grid-cols-[160px_150px_150px_120px_1fr] border-b border-brand bg-brand-primary_alt text-sm">
@@ -373,7 +373,7 @@ export default function ProjectsPage() {
 
   return (
     <InspectorProvider>
-      <div className="font-barlow min-h-screen bg-primary">
+      <div className="font-body min-h-screen bg-primary">
         <div className="flex min-w-[1600px]">
           <SidebarNav />
           <ProjectsList />

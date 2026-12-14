@@ -317,7 +317,7 @@ function MobileNav() {
       <ModalOverlay isDismissable>
         <Modal className="w-full max-w-xs">
           <Dialog aria-label="Navigation">
-            <nav aria-label="Primary" className="font-barlow flex flex-col gap-0.5 p-2">
+            <nav aria-label="Primary" className="flex flex-col gap-0.5 p-2">
               {[...NAV_LINKS, { label: "Log in", href: LOGIN_ROUTE }, { label: "Sign up", href: SIGNUP_ROUTE }].map((link) => (
                 <a
                   key={link.label}
@@ -347,7 +347,7 @@ export default function BiodataHomeVersion2Page() {
   };
 
   return (
-    <div className="font-barlow min-h-screen bg-primary text-primary">
+    <div className="font-body min-h-screen bg-primary text-primary">
       <HomeLayoutTools current="option-1" />
       {/* ── Header (template node 4347:2441) ── */}
       <header className="bg-brand-700 text-white">

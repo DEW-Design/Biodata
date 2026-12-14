@@ -32,7 +32,7 @@ export function StressTestShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="font-barlow relative flex h-screen flex-col overflow-hidden">
+    <div className="font-body relative flex h-screen flex-col overflow-hidden">
       <PrototypeTools />
       <AppHeader
         mobileNav={
@@ -51,7 +51,7 @@ export function StressTestShell({ children }: { children: ReactNode }) {
       <div className="flex flex-1 overflow-hidden">
         <PrimaryRail sections={nav} activeSection={null} onSelectSection={goToSection} />
         <aside aria-label="Section" className="hidden w-[286px] shrink-0 flex-col justify-between gap-6 overflow-y-auto border-r border-secondary bg-secondary p-4 lg:flex">
-          <p className="text-xs font-semibold tracking-wide text-quaternary uppercase">Data ingestion stress test</p>
+          <p className="font-barlow text-xs font-semibold tracking-wide text-quaternary uppercase">Data ingestion stress test</p>
         </aside>
         <main className={cx("min-h-0 flex-1 overflow-y-auto bg-primary [scrollbar-gutter:stable]", canUse ? "p-8" : "flex flex-col")}>
           {canUse ? children : <RestrictedState title="Data ingestion stress test" description="The data ingestion stress test needs a free BioData SA account. Create one to check how your files read against the record model." />}

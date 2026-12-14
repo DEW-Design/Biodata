@@ -291,7 +291,7 @@ function Container({ className, children }: { className?: string; children: Reac
 // introducing a second, foreign gray.
 function Eyebrow({ tone = "default", children }: { tone?: "default" | "light"; children: ReactNode }) {
   return (
-    <p className={cx("text-sm font-medium tracking-wide uppercase", tone === "light" ? "text-[#b3dbdb]" : "text-quaternary")}>
+    <p className={cx("font-barlow text-sm font-medium tracking-wide uppercase", tone === "light" ? "text-[#b3dbdb]" : "text-quaternary")}>
       {children}
     </p>
   );
@@ -478,7 +478,7 @@ function MobileNav() {
       <ModalOverlay isDismissable>
         <Modal className="w-full max-w-xs">
           <Dialog aria-label="Navigation">
-            <nav aria-label="Primary" className="font-barlow flex flex-col gap-0.5 p-2">
+            <nav aria-label="Primary" className="flex flex-col gap-0.5 p-2">
               {NAV_LINKS.map((link) => (
                 <a
                   key={link.label}
@@ -508,7 +508,7 @@ export default function BiodataHomePage() {
   };
 
   return (
-    <div className={cx("font-barlow min-h-screen bg-primary", fredoka.variable)}>
+    <div className={cx("font-body min-h-screen bg-primary", fredoka.variable)}>
       <HomeLayoutTools current="option-2" />
       {/* ── Header (no equivalent node in the frame - simplified nav chrome, see file header note) ── */}
       <header className="sticky top-0 z-30 border-b border-secondary bg-white">
@@ -922,7 +922,7 @@ export default function BiodataHomePage() {
 
               <div className="flex flex-col gap-6">
                 <div className="flex flex-col gap-2">
-                  <p className="text-xs font-semibold tracking-[1.8px] text-white uppercase">Dashboard</p>
+                  <p className="font-barlow text-xs font-semibold tracking-[1.8px] text-white uppercase">Dashboard</p>
                   <h2 className="text-3xl font-bold text-white">Insights that drive conservation outcomes</h2>
                 </div>
                 <p className="text-lg text-white">

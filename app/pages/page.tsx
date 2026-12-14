@@ -68,7 +68,7 @@ export default function PagesIndex() {
   const pagedRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
-    <div className="font-barlow flex h-screen flex-col bg-primary">
+    <div className="font-body flex h-screen flex-col bg-primary">
       <SectionHeader.Root className="shrink-0 p-6">
         <SectionHeader.Group>
           <div className="flex flex-1 flex-col gap-1">
