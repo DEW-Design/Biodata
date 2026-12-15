@@ -33,6 +33,7 @@ import { agreementStatusMeta } from "@/app/pages/_shared/agreement-status";
 import { nominationStatusMeta } from "@/app/pages/_shared/nominations/nomination-data";
 import { useDlas } from "@/app/pages/_shared/dla/dla-store";
 import { useNominations } from "@/app/pages/_shared/nominations/nomination-store";
+import { GRADIENT_CARD } from "@/app/pages/_shared/gradient-card";
 import { cx } from "@/utils/cx";
 import { RequestTable } from "@/app/pages/_shared/request-table";
 import { useRoleHref } from "@/lib/use-role-href";
@@ -486,7 +487,7 @@ function AdminHomeDashboardContent() {
       {/* Same gradient banner template as HomeDashboardContent's - see that component's own
           comment on the Sept 16 layout decision this ports in from dashboard/option-2. */}
       <div className="p-6">
-        <div className="flex flex-col gap-8 rounded-2xl bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 p-6">
+        <div className={cx("flex flex-col gap-8 rounded-2xl p-6", GRADIENT_CARD)}>
           <div className="flex flex-col gap-1">
             {/* "Jane" - the sanctioned placeholder persona for the biodata-admin role, parallel to
                 "Olivia Wyatt" for registered-user (see context/decisions/2026-09-00-avatar-build-known-gaps.md, "Placeholder person convention") -
@@ -647,7 +648,7 @@ export function HomeDashboardContent() {
           be the same redundancy already flagged and removed elsewhere in this file (Quick actions'
           own comment above). ── */}
       <div className="p-6">
-        <div className="flex flex-col gap-8 rounded-2xl bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 p-6">
+        <div className={cx("flex flex-col gap-8 rounded-2xl p-6", GRADIENT_CARD)}>
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold text-white">Hi, Olivia</h1>
             <p className="font-body text-body text-white">Your activity at a glance</p>
