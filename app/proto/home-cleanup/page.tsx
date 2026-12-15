@@ -50,6 +50,7 @@ import { keyHref, navForRole } from "@/lib/registered-user-nav";
 import { isBiodataAdmin, type UserRole } from "@/lib/user-role";
 import { useRoleHref } from "@/lib/use-role-href";
 import { useUserRole } from "@/lib/use-user-role";
+import { GRADIENT_CARD } from "@/app/pages/_shared/gradient-card";
 import { cx } from "@/utils/cx";
 
 // LAB: Home (the My BioData landing) for the three personas, as options on the real shell. Lab only (CONTRACTS 5.4): nothing outside app/proto imports this file.
@@ -112,7 +113,7 @@ function Heading({ children, trailing }: { children: ReactNode; trailing?: React
 function Banner({ title, subtitle, stats }: { title: string; subtitle: string; stats: { value: string; label: string; note?: string; trend?: boolean }[] }) {
   return (
     <div className="p-6">
-      <div className="flex flex-col gap-8 rounded-2xl bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 p-6">
+      <div className={cx("flex flex-col gap-8 rounded-2xl p-6", GRADIENT_CARD)}>
         <div className="flex flex-col gap-1">
           <h1 className="m-0 text-2xl font-semibold text-white">{title}</h1>
           <p className="m-0 text-md text-white">{subtitle}</p>
@@ -123,7 +124,7 @@ function Banner({ title, subtitle, stats }: { title: string; subtitle: string; s
               <p className="m-0 text-2xl font-medium text-white tabular-nums">{s.value}</p>
               <p className="m-0 text-md font-medium text-white">{s.label}</p>
               {s.note && (
-                <div className="flex items-center gap-1.5 text-sm text-white/80">
+                <div className="flex items-center gap-1.5 text-sm text-white">
                   {s.trend && <TrendUp02 className="size-3.5 text-fg-success-primary" />}
                   <span>{s.note}</span>
                 </div>

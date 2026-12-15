@@ -134,6 +134,7 @@ import { Badge, CountBadge } from "@/components/base/badges/badges";
 import { Table, TableHeader, Column, TableBody, Row, Cell } from "@/components/base/table/table";
 import { TreeView } from "@/components/application/tree-view/tree-view";
 import { Tabs, TabList, Tab, TabPanel } from "@/components/application/tabs/tabs";
+import { GRADIENT_CARD } from "@/app/pages/_shared/gradient-card";
 import { cx } from "@/utils/cx";
 // The corrected record model and the real per-type field schema (`FIELD_SCHEMA`) live in
 // `config/data-model-schema.ts`, shared with the `/config/data-model` reference page, rather than
@@ -1985,10 +1986,10 @@ function UploadPanel({
   };
 
   return (
-    <div className="flex flex-col gap-6 rounded-2xl bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 p-6">
+    <div className={cx("flex flex-col gap-6 rounded-2xl p-6", GRADIENT_CARD)}>
       <div className="flex flex-col gap-1">
         <p className="text-2xl font-medium text-white">Upload one or more CSV, JSON, XLS, or XLSX files</p>
-        <p className="text-base text-white/80">
+        <p className="text-base text-white">
           Structured or unstructured data - real DEW project records, straight from a spreadsheet export. Select several files at once, or one workbook
           with a tab per record type (Sites, Visits, Species), to map them into one structure together.
         </p>
