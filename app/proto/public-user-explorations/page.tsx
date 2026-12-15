@@ -82,6 +82,7 @@ import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { GuestActionButton } from "@/app/pages/_shared/guest-action-gate";
 import { GlobalSearch } from "@/app/pages/_shared/global-search";
 import { DataOverviewContent } from "@/app/pages/_shared/data-overview";
+import { GRADIENT_CARD } from "@/app/pages/_shared/gradient-card";
 import { cx } from "@/utils/cx";
 import { assetPath } from "@/lib/base-path";
 
@@ -216,18 +217,18 @@ function SingleHookMain() {
   return (
     <main className="flex flex-1 flex-col overflow-y-auto">
       <div className="p-6">
-        <div className="flex flex-col gap-6 rounded-2xl bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 p-6">
+        <div className={cx("flex flex-col gap-6 rounded-2xl p-6", GRADIENT_CARD)}>
           <div className="flex flex-col gap-1">
             <p className="text-2xl font-medium text-white">{tabHeadlines[String(activeTab)] ?? tabHeadlines.overview}</p>
-            <p className="text-md text-white/80">You&apos;re browsing public data - sign up to log your own sightings.</p>
+            <p className="text-md text-white">You&apos;re browsing public data - sign up to log your own sightings.</p>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="flex items-center gap-1.5 text-md font-medium text-white">
-                <Camera01 className="size-4 text-white/70" />
+                <Camera01 className="size-4 text-white" />
                 Log an observation
               </span>
-              <span className="text-sm text-white/60">Record a sighting, tag its location, attach a photo.</span>
+              <span className="text-sm text-white">Record a sighting, tag its location, attach a photo.</span>
             </div>
             <GuestActionButton
               icon={ArrowNarrowRight}

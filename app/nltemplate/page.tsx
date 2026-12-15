@@ -6,6 +6,8 @@ import { FeedbackCallout, Heading, HighlightsCallout, LinkList, PhaseTrack, Team
 import { TopInfographic } from "./infographic";
 import { NewsletterFrame } from "./newsletter-frame";
 import { STAGES } from "./newsletter-data";
+import { GRADIENT_CARD } from "@/app/pages/_shared/gradient-card";
+import { cx } from "@/utils/cx";
 
 // /nltemplate - the DEW newsletter, on a five-column grid, 960px wide. This is option 10 of the ten layouts explored, chosen on
 // 14 Oct 2026; the other nine were removed (CONTRACTS 4.4). The tracker is a label column and the four stages (4 of the 5); the
@@ -16,9 +18,9 @@ import { STAGES } from "./newsletter-data";
 export default function NewsletterPage() {
   return (
     <NewsletterFrame>
-      <div className="flex items-center justify-between gap-4 bg-brand-800 bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 px-10 py-6">
+      <div className={cx("flex items-center justify-between gap-4 bg-brand-800 px-10 py-6", GRADIENT_CARD)}>
         <div className="flex flex-col gap-1">
-          <p className="m-0 text-xs font-semibold tracking-wide text-white/80 uppercase">BioData SA</p>
+          <p className="m-0 text-xs font-semibold tracking-wide text-white uppercase">BioData SA</p>
           <h1 className="m-0 text-3xl font-semibold text-white">Program update</h1>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}

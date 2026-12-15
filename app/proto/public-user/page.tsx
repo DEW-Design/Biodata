@@ -51,6 +51,7 @@ import { DataOverviewContent } from "@/app/pages/_shared/data-overview";
 import { GlobalSearch } from "@/app/pages/_shared/global-search";
 import { ProjectListContent } from "@/app/pages/_shared/project-list-content";
 import { registeredUserFooterLinks } from "@/lib/registered-user-nav";
+import { GRADIENT_CARD } from "@/app/pages/_shared/gradient-card";
 import { cx } from "@/utils/cx";
 import Link from "next/link";
 import { assetPath } from "@/lib/base-path";
@@ -188,11 +189,11 @@ function GuestGradientCard({ tab }: { tab: string }) {
   const ask = tabAsks[tab] ?? tabAsks.overview;
   const swap = useSwap();
   return (
-    <div className="rounded-2xl bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 p-6">
+    <div className={cx("rounded-2xl p-6", GRADIENT_CARD)}>
       <motion.div key={tab} {...swap} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
         <div className="flex min-h-[84px] max-w-[640px] flex-col gap-1">
           <h1 className="text-2xl font-medium text-balance text-white">{ask.headline}</h1>
-          <p className="text-base text-pretty text-white/80">{ask.body}</p>
+          <p className="text-base text-pretty text-white">{ask.body}</p>
         </div>
         <GuestActionButton icon={UserPlus01} label="Create a free account" color="secondary" isGuest modalTitle={ask.modalTitle} modalDescription={ask.modalDescription} />
       </motion.div>

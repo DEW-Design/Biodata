@@ -902,3 +902,4 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-14] Badges and tags are Aptos - `2026-12-14-11-badges-and-tags-are-aptos.md`
 - [2026-12-14] The registered users edition's Aptos type pass, ported - `2026-12-14-12-the-registered-users-edition-s-aptos-type-pass.md`
 - [2026-12-14] Scientific names are italic, in Aptos Italic, across the webapp - `2026-12-14-13-scientific-names-are-italic-in-aptos-italic-across.md`
+- [2026-12-15] The gradient cards take the new ramp, ported from the registered users edition - `2026-12-15-01-the-gradient-cards-take-the-new-ramp-ported.md`

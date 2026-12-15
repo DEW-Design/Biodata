@@ -3,6 +3,7 @@
 import type { FC } from "react";
 import { AlertTriangle, ArrowDown, BarChart01, BatteryCharging01, Eye, Globe02, Home02, LayersThree01, Lightbulb01, Lock01, Scales01, Server01, Sun, Target01, TrendUp02 } from "@untitledui/icons";
 import { FeaturedIcon } from "@/components/foundations/featured-icon/featured-icon";
+import { GRADIENT_CARD } from "@/app/pages/_shared/gradient-card";
 import { cx } from "@/utils/cx";
 import { OPPORTUNITIES, PROBLEMS, VISION } from "./newsletter-data";
 
@@ -54,11 +55,11 @@ function Seam() {
 function Vision() {
   const [before, after] = VISION.objective.split(VISION.emphasis);
   return (
-    <section aria-label="Vision" className="bg-brand-800 bg-gradient-to-b from-brand-900 via-brand-800 via-[63.942%] to-brand-700 p-6 @3xl:px-10 @3xl:py-8">
+    <section aria-label="Vision" className={cx("bg-brand-800 p-6 @3xl:px-10 @3xl:py-8", GRADIENT_CARD)}>
       {/* Wide, the tagline and the objective sit side by side; narrow, one above the other. */}
       <div className="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-[auto_1fr] @3xl:items-end @3xl:gap-12">
         <div className="flex flex-col gap-4">
-          <BandLabel icon={Eye} className="text-white/80">
+          <BandLabel icon={Eye} className="text-white">
             Vision
           </BandLabel>
           <p className="m-0 flex flex-col text-2xl font-semibold text-white @3xl:text-3xl">
@@ -66,7 +67,7 @@ function Vision() {
             <span className="text-brand-200">{VISION.line2}</span>
           </p>
         </div>
-        <p className="m-0 text-sm text-white/80">
+        <p className="m-0 text-sm text-white">
           <span className="font-semibold text-white">Objective: </span>
           {before}
           <span className="font-semibold text-white">{VISION.emphasis}</span>
