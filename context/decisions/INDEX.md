@@ -874,7 +874,10 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-03] Header alerts lab: a bell for every persona, to do and updates - `2026-12-03-01-header-alerts-lab-a-bell-for-every-persona.md`
 - [2026-12-03] BCM site lab version 2: designer feedback on the Site accordion names - `2026-12-03-02-bcm-site-lab-version-2-designer-feedback-on.md`
 - [2026-12-03] Business feedback on the project flow: the tranche 1 text changes, and the items still open - `2026-12-03-03-business-feedback-on-the-project-flow-tranche-1.md`
+- [2026-12-03] The project flow drawn in low fidelity for the BRD - `2026-12-03-04-the-project-flow-drawn-in-low-fidelity-for.md`
 - [2026-12-04] Taxonomy Management: Citation on every change and on the record, edit on every rank - `2026-12-04-01-taxonomy-management-citation-on-every-change-and-on.md`
+- [2026-12-04] The dataset upload workflow and its validation in low fidelity - `2026-12-04-02-the-dataset-upload-workflow-and-its-validation-in.md`
+- [2026-12-04] Every record type viewed, edited and with Manage concepts open, in low fidelity - `2026-12-04-03-every-record-type-viewed-edited-and-with-manage.md`
 - [2026-12-07] DLA lab: Restricted data access request, one-page form - `2026-12-07-01-dla-lab-restricted-data-access-request-one-page.md`
 - [2026-12-07] BCM site lab held back from mohan-wips, bcm-project and dla pushed - `2026-12-07-02-bcm-site-lab-held-back-from-mohan-wips.md`
 - [2026-12-07] DLA and BCM site become pages: the Restricted data access request replaces /pages/dla, the BCM site is... - `2026-12-07-03-dla-and-bcm-site-become-pages-the-restricted.md`
@@ -883,12 +886,26 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-07] The DLA request is two steps: the request, then a review - `2026-12-07-06-the-dla-request-is-two-steps-the-request.md`
 - [2026-12-07] The registered users edition's changes merged into main: tranche 1 text changes, the Activity feed, the... - `2026-12-07-07-the-registered-users-edition-s-changes-merged-into.md`
 - [2026-12-07] The progress bar is back on the DLA request form - `2026-12-07-08-the-progress-bar-is-back-on-the-dla.md`
+- [2026-12-07] The project audit log in low fidelity - `2026-12-07-09-the-project-audit-log-in-low-fidelity.md`
 - [2026-12-08] Each methodology added to a project is numbered - `2026-12-08-01-each-methodology-added-to-a-project-is-numbered.md`
 - [2026-12-08] The project page's Add a restriction asks what Add Project asks - `2026-12-08-02-the-project-page-s-add-a-restriction-asks.md`
 - [2026-12-08] IIA contact details is hidden - `2026-12-08-03-iia-contact-details-is-hidden.md`
 - [2026-12-08] The Indigenous Information Authority field carries its short name, IIA - `2026-12-08-04-the-indigenous-information-authority-field-carries-its-short.md`
 - [2026-12-08] The BCM project is brought in and heads the projects list - `2026-12-08-05-the-bcm-project-is-brought-in-and-heads.md`
 - [2026-12-08] The registered users edition's 8 Dec changes brought in: restrictions card, IIA field, methodology numbers,... - `2026-12-08-06-the-registered-users-edition-s-8-dec-changes.md`
+- [2026-12-09] The nomination quick action is hidden on Home - `2026-12-09-01-the-nomination-quick-action-is-hidden-on-home.md`
+- [2026-12-09] The header logo goes Home - `2026-12-09-02-the-header-logo-goes-home.md`
+- [2026-12-09] The DLA request goes by its new name everywhere it is offered or described - `2026-12-09-03-the-dla-request-goes-by-its-new-name.md`
+- [2026-12-09] The header search finds datasets - `2026-12-09-04-the-header-search-finds-datasets.md`
+- [2026-12-09] Add restriction comes before Edit details in Privacy and restrictions - `2026-12-09-05-add-restriction-comes-before-edit-details-in-privacy.md`
+- [2026-12-09] The data collection chapter's columns line up - `2026-12-09-06-the-data-collection-chapter-s-columns-line-up.md`
+- [2026-12-10] On this page is spaced by section - `2026-12-10-01-on-this-page-is-spaced-by-section.md`
+- [2026-12-10] Home request cards are simpler - `2026-12-10-03-home-request-cards-are-simpler.md`
+- [2026-12-10] Red alert weed is a concept and a tag - `2026-12-10-04-red-alert-weed-is-a-concept-and-a.md`
+- [2026-12-10] The weed tag sits on the title baseline - `2026-12-10-05-the-weed-tag-sits-on-the-title-baseline.md`
+- [2026-12-10] BCM observations all have Red alert weeds - `2026-12-10-06-bcm-observations-all-have-red-alert-weeds.md`
+- [2026-12-10] Privacy does not fold with no restrictions - `2026-12-10-07-privacy-does-not-fold-with-no-restrictions.md`
+- [2026-12-11] Projects table: name without a description, and it fits small and large screens - `2026-12-11-01-projects-table-name-without-a-description-and-it.md`
 - [2026-12-14] Your requests on Home is one table, laid out from Mobbin patterns - `2026-12-14-01-your-requests-on-home-is-one-table-laid.md`
 - [2026-12-14] Body text on the dashboard is Aptos; the rest stays Barlow - `2026-12-14-02-body-text-on-the-dashboard-is-aptos-the.md`
 - [2026-12-14] Contract 2.2 is two typefaces, Aptos body text at a 16px base, made accessible - `2026-12-14-03-contract-2-2-is-two-typefaces-aptos-body.md`
@@ -903,3 +920,41 @@ Not imported into every session on purpose: read or grep it when a task needs hi
 - [2026-12-14] The registered users edition's Aptos type pass, ported - `2026-12-14-12-the-registered-users-edition-s-aptos-type-pass.md`
 - [2026-12-14] Scientific names are italic, in Aptos Italic, across the webapp - `2026-12-14-13-scientific-names-are-italic-in-aptos-italic-across.md`
 - [2026-12-15] The gradient cards take the new ramp, ported from the registered users edition - `2026-12-15-01-the-gradient-cards-take-the-new-ramp-ported.md`
+- [2026-12-15] A field row closes its comment composer when its row is clicked - `2026-12-15-02-a-field-row-closes-its-comment-composer-when.md`
+- [2026-12-15] The open comment row closes when its chevron is clicked - `2026-12-15-03-the-open-comment-row-closes-when-its-chevron.md`
+- [2026-12-16] The DLA lo-fi screens: 28 frames for the BRD - `2026-12-16-01-the-dla-lo-fi-screens-28-frames-for.md`
+- [2026-12-16] The DLA key contact is one field, chosen from the people at the organisation - `2026-12-16-02-the-dla-key-contact-is-one-field-chosen.md`
+- [2026-12-16] A new DLA request opens with the person's organisation chosen - `2026-12-16-03-a-new-dla-request-opens-with-the-person.md`
+- [2026-12-17] The project panel header follows the record header: facts as one bordered strip, actions at the right - `2026-12-17-01-the-project-panel-header-follows-the-record-header.md`
+- [2026-12-17] A project's methodology is a tag on the records tree and the panel header - `2026-12-17-02-a-project-s-methodology-is-a-tag-on.md`
+- [2026-12-17] The header strip leads with the ID; the parent leaves a saved record's header - `2026-12-17-03-the-header-strip-leads-with-the-id-the.md`
+- [2026-12-17] The record edit bar sticks to the panel and says only Unsaved changes - `2026-12-17-04-the-record-edit-bar-sticks-to-the-panel.md`
+- [2026-12-17] BCM stands alone; datasets show the methodology they are tagged to - `2026-12-17-05-bcm-stands-alone-datasets-show-the-methodology-they.md`
+- [2026-12-17] A record being added shows in the tree under its parent - `2026-12-17-06-a-record-being-added-shows-in-the-tree.md`
+- [2026-12-17] The records tree shows each row's type as a tag - `2026-12-17-07-the-records-tree-shows-each-row-s-type.md`
+- [2026-12-17] Tree rows cut a long name and drop the ID - `2026-12-17-08-tree-rows-cut-a-long-name-and-drop.md`
+- [2026-12-17] Tree row tags sit at the far right - `2026-12-17-09-tree-row-tags-sit-at-the-far-right.md`
+- [2026-12-17] Tree tags name the kind for occurrences and observations - `2026-12-17-10-tree-tags-name-the-kind-for-occurrences-and.md`
+- [2026-12-17] The panel's path shows the parent and folds only two or more steps - `2026-12-17-11-the-panel-s-path-shows-the-parent-and.md`
+- [2026-12-17] The path's folded-steps menu shows each step's type - `2026-12-17-12-the-path-s-folded-steps-menu-shows-each.md`
+- [2026-12-17] The path menu tags a step's type with the same badge as the tree - `2026-12-17-13-the-path-menu-tags-a-step-s-type.md`
+- [2026-12-17] The panel header puts the facts at the right with the actions beneath - `2026-12-17-14-the-panel-header-puts-the-facts-at-the.md`
+- [2026-12-17] The facts-right header try is reverted - `2026-12-17-15-the-facts-right-header-try-is-reverted.md`
+- [2026-12-17] The project's header in the records panel has an Edit - `2026-12-17-16-the-project-s-header-in-the-records-panel.md`
+- [2026-12-17] Every record's header strip has a Type, not only events - `2026-12-17-17-every-record-s-header-strip-has-a-type.md`
+- [2026-12-17] The full view's header, pager, hierarchy and observers - `2026-12-17-18-the-full-view-s-header-pager-hierarchy-and.md`
+- [2026-12-17] A record's header says its type once and drops the empty photo tile - `2026-12-17-19-a-record-s-header-says-its-type-once.md`
+- [2026-12-17] The sibling pager moves to the path bar - `2026-12-17-20-the-sibling-pager-moves-to-the-path-bar.md`
+- [2026-12-17] Location in hierarchy is the tree component - `2026-12-17-21-location-in-hierarchy-is-the-tree-component.md`
+- [2026-12-17] The tree's key carries the count of each kind - `2026-12-17-22-the-tree-s-key-carries-the-count-of.md`
+- [2026-12-17] The tree key's counts are the design system's number pills - `2026-12-17-23-the-tree-key-s-counts-are-the-design.md`
+- [2026-12-17] Tree tags are quiet for occurrences and observations - `2026-12-17-24-tree-tags-are-quiet-for-occurrences-and-observations.md`
+- [2026-12-17] A tree row's type text says what the type means on hover - `2026-12-17-25-a-tree-row-s-type-text-says-what.md`
+- [2026-12-17] The path is never more than three levels deep - `2026-12-17-26-the-path-is-never-more-than-three-levels.md`
+- [2026-12-17] A long record name no longer breaks the header - `2026-12-17-27-a-long-record-name-no-longer-breaks-the.md`
+- [2026-12-17] The red alert weed badge moves beside the facts strip - `2026-12-17-28-the-red-alert-weed-badge-moves-beside-the.md`
+- [2026-12-17] The project switcher leads with the ID - `2026-12-17-29-the-project-switcher-leads-with-the-id.md`
+- [2026-12-17] Project switcher: grey ID beside the name, no hyphen - `2026-12-17-30-project-switcher-grey-id-beside-the-name-no.md`
+- [2026-12-17] The pager counts every record under the same parent - `2026-12-17-31-the-pager-counts-every-record-under-the-same.md`
+- [2026-12-17] Truncation cuts at a word and keeps the file extension - `2026-12-17-32-truncation-cuts-at-a-word-and-keeps-the.md`
+- [2026-12-17] The registered users edition brought up to date in the parent: 9 to 17 Dec, the project panel and record... - `2026-12-17-33-the-registered-users-edition-brought-up-to-date.md`

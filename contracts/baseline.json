@@ -3,7 +3,7 @@
   "counts": {
     "2.1a": {
       "app/(docs)/primitives/typography/page.tsx": 1,
-      "app/pages/_shared/home-dashboard.tsx": 4,
+      "app/pages/_shared/home-dashboard.tsx": 1,
       "app/pages/projects/page.tsx": 1,
       "components/application/tabs/tabs.tsx": 1,
       "components/base/avatar/avatar-label-group.tsx": 1,

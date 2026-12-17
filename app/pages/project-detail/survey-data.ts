@@ -104,6 +104,8 @@ export interface MetaSection {
   overstorey?: OverstoreyData;
   /** A site's scores (DEW's Bushland Assessment scoresheet), its last section (site-scores-section.tsx). */
   siteScores?: SiteScoresData;
+  /** Part of the record whether or not anything is answered: drawn in view with "Not provided", and its concepts start ticked in edit (the BCM methodology's "Red alert weeds"). */
+  always?: boolean;
   /** The section has versions for a reviewer to choose between; a row's `variant` says which it belongs to. */
   reviewerChoice?: ReviewerChoiceDef;
 }
@@ -734,6 +736,29 @@ function treeHealthSection(values?: Record<string, string>): MetaSection {
   };
 }
 
+/** The concept that says a recorded species is a red alert weed (Yes or No), first in an observation's "Red alert weeds" section. */
+export const IS_RED_ALERT_WEED = "Is Red Alert Weed";
+const RED_ALERT_SECTIONS = ["redAlertWeeds", "bcmRedAlert"];
+
+/** An observation as the BCM methodology asks for it (the designer, 10 Dec 2026: "If methodology = BCM, then we should include this section in all observations"): its "Red alert weeds" section, after its details,
+ *  unanswered where it has none. Any other record comes back as it is. */
+export function withRedAlertWeeds(record: SurveyRecord): SurveyRecord {
+  if (record.kind !== "observation") return record;
+  if (record.sections.some((s) => RED_ALERT_SECTIONS.includes(s.id)))
+    return { ...record, sections: record.sections.map((s) => (RED_ALERT_SECTIONS.includes(s.id) ? { ...s, always: true } : s)) };
+  const blank = (label: string, type: "yesno" | "textarea" = "yesno"): MetaRow => ({ label, value: NP, type });
+  const section: MetaSection = {
+    id: "redAlertWeeds",
+    title: "Red alert weeds",
+    always: true,
+    rows: [blank(IS_RED_ALERT_WEED), blank("In site"), blank("In bushland"), blank("Other parts of the property"), blank("Comments", "textarea")],
+  };
+  // After the record's details; a record with no details section (the BCM's Landform & Soil) keeps its own sections first.
+  const details = record.sections.findIndex((s) => s.id === "details");
+  const at = details < 0 ? record.sections.length : details + 1;
+  return { ...record, sections: [...record.sections.slice(0, at), section, ...record.sections.slice(at)] };
+}
+
 /** A record saved in this browser before 1 Dec 2026 (the records a person adds are kept whole, sections and all), read in today's shape: a Population's Voucher section has the nine concepts, an occurrence's status is one of the two terms (Absent is Not detected; Present but not counted
  *  is Present, the species was there), and it has the Detection method and Evidence of presence rows after its status; an observation no longer has Collection method. Safe to run again; a record that is already current comes back as it is. */
 export function migrateRecord(record: SurveyRecord): SurveyRecord {
@@ -764,7 +789,15 @@ export function migrateRecord(record: SurveyRecord): SurveyRecord {
       const at = sections.findIndex((s) => s.id === "location");
       sections.splice(at < 0 ? sections.length : at, 0, voucherSection());
     }
-    return { ...record, sections };
+    // A "Red alert weeds" section saved before 10 Dec 2026 has no "Is Red Alert Weed" concept: it gets the unanswered one.
+    return {
+      ...record,
+      sections: sections.map((section) =>
+        RED_ALERT_SECTIONS.includes(section.id) && section.rows && !section.rows.some((r) => r.label === IS_RED_ALERT_WEED)
+          ? { ...section, rows: [{ label: IS_RED_ALERT_WEED, value: NP, type: "yesno" as const }, ...section.rows] }
+          : section,
+      ),
+    };
   }
   return record;
 }
@@ -1284,7 +1317,7 @@ function artefact(a: Omit<Artefact, "licenseUrl" | "identifierUrl" | "publisher"
 }
 
 export const SURVEY_ARTEFACTS: (Artefact & { recordId: string })[] = [
-  artefact({ id: "a1", recordId: "su1", title: "Photopoint PP-0192, Oct 2025", type: "image", size: "4.2 MB", recordLabel: "Site SU00501", metaTitle: "Cleland Stringybark Woodland photopoint PP-0192, spring 2025", created: "14 Oct 2025", creator: "Olivia Wyatt", objectId: "AHL:SU00501:PP0192", description: "North-east view from the photopoint disc, 18 months after the autumn 2024 burn.", format: "image/jpeg", dcType: "StillImage", bioDataId: "BD5039-A001" }),
+  artefact({ id: "a1", recordId: "su1", title: "Photopoint PP-0192, Oct 2025", type: "image", size: "4.2 MB", recordLabel: "Site SU00501", metaTitle: "Cleland Stringybark Woodland photopoint PP-0192, spring 2025", created: "14 Oct 2025", creator: "Olivia Wyatt", objectId: "AHL:SU00501:PP0192", previewSrc: "/pages/species/xanthorrhoea-semiplana.jpg", description: "North-east view from the photopoint disc, 18 months after the autumn 2024 burn.", format: "image/jpeg", dcType: "StillImage", bioDataId: "BD5039-A001" }),
   artefact({ id: "a2", recordId: "trp1", title: "Trap line A layout.pdf", type: "pdf", size: "860 KB", recordLabel: "Trap TRP00501", metaTitle: "Pitfall and Elliott trap line A, layout and trap numbers", created: "13 Oct 2025", creator: "Phoenix Baker", objectId: "AHL:TRP00501:LAYOUT", description: "Trap positions, drift fence alignment and bait schedule.", format: "application/pdf", dcType: "Text", bioDataId: "BD5039-A002" }),
   artefact({ id: "a3", recordId: "ob6", title: "Bandicoot capture sheet.xlsx", type: "spreadsheet", size: "38 KB", recordLabel: "Observation OB00506", metaTitle: "Southern Brown Bandicoot capture measurements, trap line A", created: "15 Oct 2025", creator: "Phoenix Baker", objectId: "AHL:OB00506:SHEET", description: "Raw capture data sheet, including morphometrics and pouch check.", format: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", dcType: "Dataset", bioDataId: "BD5039-A003" }),
   artefact({ id: "a4", recordId: "ob7", title: "Froglet chorus recording", type: "video", size: "22 MB", recordLabel: "Observation OB00507", metaTitle: "Common Froglet chorus, Mylor Creek, March 2026", created: "18 Mar 2026", creator: "Lana Steiner", objectId: "AHL:OB00507:AUDIO", description: "Five-minute call count recording used for the chorus class.", format: "video/mp4", dcType: "MovingImage", bioDataId: "BD5039-A004" }),

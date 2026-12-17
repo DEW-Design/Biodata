@@ -29,6 +29,10 @@ interface ProtoEntry {
 
 const PROTO_LABS: ProtoEntry[] = [
   {
+    route: "activity-feed",
+    description: "Every state of the ingested Untitled UI Activity feed (FeedItem, OVR-032): unread, status, comment, attachment, labels, message, connector, a long narrow column. The component's doc page is /components/activity-feed.",
+  },
+  {
     route: "activity-notifications",
     description: "Where a person is told something needs them or has happened to their request (Activity): a panel on Home, a page, or a bell in the header. A dataset submitted for approval tells the admin; its approval tells the uploader. Emulated.",
   },
@@ -133,20 +137,12 @@ const PROTO_LABS: ProtoEntry[] = [
     description: "Where a dataset's ingestion progress lives on the project page: a notice, a card in the records tree, or a chip. Simulated run.",
   },
   {
-    route: "occurrence-add",
-    description: "Adding an occurrence under an event: occurrence details open, the rest folded; Temporal details, Observers and Location inherited from the parent event (read from it, not stored).",
-  },
-  {
-    route: "project-owners",
-    description: "A project with several owners and many officers: accordions of owners, a table of owners, and the officer cards.",
-  },
-  {
-    route: "project-overview",
-    description: "The Overview rethought as a reflection of Add Project, on the project the flow itself creates from its sample answers.",
-  },
-  {
     route: "geographic-extent",
     description: "Four ways to capture a project's area in Add Project: the picker as it is, a list of areas, a coordinates table, one box.",
+  },
+  {
+    route: "lo-fi-screens",
+    description: "The registered user's flow in low fidelity for the business's BRD, in the Figma wireframe's style (Inter, greys): Add Project, the dataset upload and its validation, every record type viewed, edited and with Manage concepts open, the project's Audit Log and the Restricted data access request. Each frame is one element to screenshot. See ref-lofi.md.",
   },
   {
     route: "map-drawing",
