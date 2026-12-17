@@ -727,7 +727,7 @@ function ObservationsSearch() {
                   onOpenChange={setDlaSignUpOpen}
                   icon={FileLock01}
                   title="Sign up to request full access"
-                  description="Restricted data needs a free BioData SA account. Create one to request a Data Licencing Agreement (DLA)."
+                  description="Restricted data needs a free BioData SA account. Create one to make a restricted data access request (DLA)."
                 />
     </>
   );
@@ -1373,7 +1373,7 @@ function ObservationsSearch() {
   const splitHeight = () => splitRef.current?.getBoundingClientRect().height ?? 800;
   const clampMapPct = (pct: number) => {
     const total = splitHeight();
-    const px = Math.min(Math.max((pct / 100) * total, 240), total - 296);
+    const px = Math.min(Math.max((pct / 100) * total, 280), total - 296);
     return Math.round((px / total) * 1000) / 10;
   };
   const onSplitMove = ({ y }: { x: number; y: number }) => {

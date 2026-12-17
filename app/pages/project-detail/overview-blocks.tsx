@@ -33,6 +33,7 @@ export function FoldedChapter({
   open,
   mounted,
   onToggle,
+  foldable = true,
   children,
 }: {
   id: string;
@@ -46,6 +47,8 @@ export function FoldedChapter({
   open: boolean;
   mounted: boolean;
   onToggle: () => void;
+  /** False where `peek` is the whole of what the chapter holds: opening it would only move the same words, so it has no toggle and no chevron, and shows its title, its buttons and that line (the designer, 10 Dec 2026: "privacy and restriction accordion feels really weird"). */
+  foldable?: boolean;
   children: ReactNode;
 }) {
   const titleId = `${id}-title`;
@@ -53,6 +56,15 @@ export function FoldedChapter({
   return (
     <section id={id} aria-labelledby={titleId} className="group/chapter relative scroll-mt-4 border-t border-secondary px-6 py-5 first:border-t-0">
       <div className="relative">
+      {!foldable ? (
+        <div className="flex flex-col gap-3 py-2">
+          <h2 id={titleId} className="m-0 flex min-h-8 items-center gap-2 text-lg font-semibold text-primary">
+            {title}
+            {note}
+          </h2>
+          {peek}
+        </div>
+      ) : (
       <h2 className="m-0">
         <button
           type="button"
@@ -81,12 +93,13 @@ export function FoldedChapter({
           )}
         </button>
       </h2>
+      )}
       {action && (
         // The title row is 32px (`min-h-8`) inside the toggle's 8px of padding, so a 32px button has the same 8px above and below it; and it ends 12px before the chevron's hover box (32px, the 20px glyph centred in it), not touching it.
-        <div className={cx("absolute top-2 right-[2.375rem] flex items-center gap-2 transition-opacity focus-within:opacity-100 group-focus-within/chapter:opacity-100", "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/chapter:opacity-100")}>{action}</div>
+        <div className={cx("absolute top-2 flex items-center gap-2 transition-opacity focus-within:opacity-100 group-focus-within/chapter:opacity-100", "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/chapter:opacity-100", foldable ? "right-[2.375rem]" : "right-0")}>{action}</div>
       )}
       </div>
-      {mounted && (
+      {foldable && mounted && (
         <div inert={!open} className={cx("flex flex-col gap-6 pt-5", !open && "hidden")}>
           {children}
         </div>
@@ -105,12 +118,8 @@ export function Peek({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-/** The label above the map: a row as tall as the card's edit icon, which sits at the block's top right, so the icon is beside the label and not over the map's zoom buttons. */
-const Head = ({ children }: { children: ReactNode }) => (
-  <div className="flex min-h-8 items-center">
-    <Label>{children}</Label>
-  </div>
-);
+/** The label above the map: the same label row as the other blocks, so the first label of each column of a chapter sits on one line (the card's edit is the section's "Edit details" button, so nothing sits beside the label to make this row taller). */
+const Head = ({ children }: { children: ReactNode }) => <Label>{children}</Label>;
 
 /** A short answer as a chip: the page's own (12px 500, a rounded outline). */
 export const Chip = ({ children }: { children: ReactNode }) => (
@@ -131,7 +140,7 @@ function FoldButton({ open, onToggle, show, hide }: { open: boolean; onToggle: (
 export function ExtentBlock({ c, mapClass = "h-64" }: { c: Content; mapClass?: string }) {
   const [coords, setCoords] = useState(false);
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-2">
       <Head>Geographic extent</Head>
       {c.boundary && (
         // The map draws its own frame (a border and a corner radius): it is given the height here, not wrapped in a second frame, whose corners showed round the map's (a double edge).
@@ -184,9 +193,9 @@ export function MethodologyBlock({ c }: { c: Content }) {
   const hasNotes = c.methodologies.some((m) => m.note);
   const rows = c.methodologies.map((m, i) => ({ id: String(i), ...m }));
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-2">
       <Label>Methodology</Label>
-      {c.methodKind ? <p className="text-sm font-medium text-primary">{c.methodKind}</p> : <p className="text-sm text-quaternary">Not provided</p>}
+      {c.methodKind ? <p className="text-sm text-primary">{c.methodKind}</p> : <p className="text-sm text-quaternary">Not provided</p>}
       {rows.length > 1 || hasNotes ? (
         <EmbeddedTable
           ariaLabel="Methodologies"

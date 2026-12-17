@@ -25,7 +25,6 @@ import { Tooltip } from "@/components/base/tooltip/tooltip";
 import { Badge, CountBadge } from "@/components/base/badges/badges";
 import type { BadgeColor } from "@/components/base/badges/badges";
 import { FeaturedIcon } from "@/components/foundations/featured-icon/featured-icon";
-import { ProgressBarBase } from "@/components/base/progress-indicators/progress-indicators";
 import { BentoCard } from "@/app/pages/_shared/bento-card";
 import { projects } from "@/app/pages/_shared/project-list-content";
 import { projectDetailsPath } from "@/app/pages/_shared/project-routes";
@@ -119,14 +118,11 @@ function QuickAction({ icon, label, href }: { icon: FC<{ className?: string }>; 
 // screenshot ("what if these cards were more visual?" / "what if the icons were primary colour?").
 // Real component (components/foundations/featured-icon/featured-icon.tsx), the same one
 // ContinueCard already uses in this file - not a second hand-rolled icon-in-a-box treatment.
-// A task's progress through a real, but currently-invented, 2-step flow: the step it's on now
-// (a filled ProgressBarBase, warning-coloured since it's the thing genuinely in motion) and what
-// comes after (an empty ProgressBarBase, greyed - nothing to report yet). Content here is a
-// placeholder per the user directly ("invent a reasonable 2-step flow... clearly a placeholder,
-// refine later") - the real DLA/nomination review steps and timelines haven't been confirmed.
+// A task's progress through its steps. The nomination's steps are placeholders until the real review steps and timelines are confirmed.
 interface TaskProgressStep {
   label: string;
-  detail: string;
+  /** The step's date, or what it will bring. Left out where it would only repeat the label. */
+  detail?: string;
   // 100 = done, 0 < n < 100 = the step actually in motion right now, 0 = not started yet.
   // Which of those three a step is drives its own display (see TaskItem below) - not a separate
   // enum to keep in sync with the number.
@@ -140,15 +136,6 @@ interface TaskProgress {
   steps: TaskProgressStep[];
 }
 
-// Rebuilt from a reference card the user shared (a different project's "action required" pattern:
-// coloured banner + title/subtitle + a 2-step progress tracker) - pulled apart into what already
-// exists in this design system vs. what didn't. The banner (AlertFullWidth, color="warning") is
-// real but deliberately not used here: neither DLA requests nor species nominations need the
-// user's action right now - both are "submitted, waiting on someone else's review" - so an
-// "Action required" banner would misrepresent their actual state. `ProgressBarBase` (the piece
-// that didn't exist in this codebase before the user pulled it in) is what's new here - used bare
-// (no built-in label), since ProgressBar's own label positions only show a percentage, not custom
-// step text like "Your action"/"Next: X".
 // `actionHref` xor `onActionClick` - a real navigable destination, or a local callback (e.g.
 // switching a page's own view) when there's nowhere real to navigate to. Both are additive, kept
 // for the original callers here (which all use `actionHref`) - `onActionClick` was added once a
@@ -172,7 +159,8 @@ export function TaskItem({
   detail?: string;
   status: string;
   statusColor: BadgeColor<"pill-color">;
-  icon: FC<{ className?: string }>;
+  /** Left out on a card with `progress` (Home), where the title already says what it is. */
+  icon?: FC<{ className?: string }>;
   actionLabel?: string;
   actionHref?: string;
   onActionClick?: () => void;
@@ -183,10 +171,10 @@ export function TaskItem({
   footer?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-secondary p-4">
+    <div className={cx("flex flex-col rounded-lg border border-secondary p-4", progress ? "gap-2" : "gap-4")}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <FeaturedIcon icon={icon} color={iconColor} theme="modern" size="md" />
+          {icon && <FeaturedIcon icon={icon} color={iconColor} theme="modern" size="md" />}
           <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-base font-medium text-primary">{title}</p>
@@ -206,8 +194,10 @@ export function TaskItem({
           </Button>
         )}
       </div>
+      {/* The steps are one wrapping line of words (the designer, 10 Dec 2026: "Can we simplify this as well? Visually?"): they were three columns, each with a bar, under a divider. A tick marks a step done, weight the
+          one in motion, grey the one to come. */}
       {progress && (
-        <div className="grid grid-cols-1 gap-4 border-t border-secondary pt-4 sm:grid-cols-3">
+        <ol className="flex flex-wrap items-center gap-x-8 gap-y-1">
           {progress.steps.map((step) => {
             // Once a step has failed nothing comes "next", so the steps after it are just not started.
             const anyFailed = progress.steps.some((st) => st.failed);
@@ -216,34 +206,17 @@ export function TaskItem({
             const isCurrent = step.percent > 0 && step.percent < 100 && !isFailed;
             const isDone = step.percent === 100 && !isFailed;
             return (
-              <div key={step.label} className="flex flex-col gap-2">
-                <span className={cx("flex items-center gap-1.5 text-sm", isFailed ? "font-semibold text-error-primary" : isCurrent ? "font-semibold text-primary" : isDone ? "font-medium text-secondary" : "text-tertiary")}>
-                  {/* Small tick on the done step - flagged directly by the user as a UX tweak on
-                      the "Submitted" step specifically, but keyed off isDone (not the label) so any
-                      step that reaches 100% gets the same treatment, not just the first one. */}
-                  {isDone && <Check className="size-3.5 shrink-0 text-fg-success-primary" />}
-                  {isFailed && <AlertCircle className="size-3.5 shrink-0 text-fg-error-primary" />}
+              <li key={step.label} aria-current={isCurrent ? "step" : undefined} className="flex flex-wrap items-center gap-x-1.5 text-sm">
+                {isDone && <Check aria-hidden className="size-3.5 shrink-0 text-fg-success-primary" />}
+                {isFailed && <AlertCircle aria-hidden className="size-3.5 shrink-0 text-fg-error-primary" />}
+                <span className={cx(isFailed ? "font-semibold text-error-primary" : isCurrent ? "font-semibold text-primary" : isDone ? "font-medium text-secondary" : "text-tertiary")}>
                   {isUpcoming && !anyFailed ? `Next: ${step.label}` : step.label}
                 </span>
-                {/* Detail always renders, every step - a tooltip-only detail on just the upcoming
-                    step (the reference card's own treatment) left that column one row shorter
-                    than the other two, so its progress bar sat higher than theirs in the shared
-                    grid row. Flagged directly by the user: "Outcome bar isn't aligned properly."
-                    Showing the same real detail text plainly for all three keeps every column's
-                    height identical, so the bars line up by construction instead of needing a
-                    flex/height patch to force it. */}
-                <span className="text-xs text-tertiary">{step.detail}</span>
-                {/* No progressClassName override - ProgressBarBase's own default fill
-                    (bg-fg-brand-primary) is already our primary colour. The reference card's
-                    orange fill was a detail of that other project's own styling, not something to
-                    copy - flagged directly by the user: it was a pattern reference, not a style
-                    one, same "extract pattern, not pixels" rule this build already follows for
-                    every external reference (Mobbin, Figma, screenshots). */}
-                <ProgressBarBase value={step.percent} progressClassName={isFailed ? "bg-fg-error-primary" : undefined} />
-              </div>
+                {step.detail && <span className="text-tertiary tabular-nums">{step.detail}</span>}
+              </li>
             );
           })}
-        </div>
+        </ol>
       )}
       {footer}
     </div>
@@ -466,10 +439,10 @@ function AdminHomeDashboardContent() {
   const alsoPending: AdminQueue[] = [
     {
       id: "dla",
-      label: "DLA requests",
+      label: "Restricted data access requests",
       count: pendingDlas,
       icon: FileLock01,
-      description: "Data licencing agreements waiting for a decision.",
+      description: "DLA requests waiting for a decision.",
       href: roleHref(`/pages/dla?scope=all&status=${PENDING_DLA.join(",")}`),
     },
     {
@@ -562,7 +535,7 @@ export const dashboardTasks: {
   {
     // Olivia's real request (DLA-2026-00510 in dla-data.ts), with its real status: approved, and
     // active from its start date. The label and colour come from the shared status map.
-    title: "DLA request - Naracoorte Caves National Park",
+    title: "Restricted data access request - Naracoorte Caves National Park",
     detail: "Approved. Becomes active on 1 Dec 2026.",
     status: agreementStatusMeta.approved.label,
     statusColor: agreementStatusMeta.approved.badgeColor,
@@ -575,7 +548,7 @@ export const dashboardTasks: {
       steps: [
         { label: "Submitted", detail: "5 Sep 2026", percent: 100 },
         { label: "Approved by DEW", detail: "23 Sep 2026", percent: 100 },
-        { label: "Active", detail: "From 1 Dec 2026, until 30 Nov 2028.", percent: 0 },
+        { label: "Active", detail: "From 1 Dec 2026, until 30 Nov 2028", percent: 0 },
       ],
     },
   },
@@ -592,8 +565,8 @@ export const dashboardTasks: {
     progress: {
       steps: [
         { label: "Submitted", detail: "1 week ago", percent: 100 },
-        { label: "Panel is currently reviewing", detail: "Reviewed by the sensitive species panel.", percent: 40 },
-        { label: "Outcome", detail: "Nomination is accepted or returned for more information.", percent: 0 },
+        { label: "Panel is currently reviewing", percent: 40 },
+        { label: "Outcome", detail: "Accepted or returned for more information", percent: 0 },
       ],
     },
   },
@@ -672,14 +645,10 @@ export function HomeDashboardContent() {
           </Button>
           {canOpen("/pages/dla/new") && (
             <Button color="secondary" iconLeading={FileLock01} iconTrailing={ArrowNarrowRight} href={roleHref("/pages/dla/new")}>
-              Data licence request
+              Restricted data access request (DLA)
             </Button>
           )}
-          {canOpen("/pages/nominations/new") && (
-            <Button color="secondary" iconLeading={Feather} iconTrailing={ArrowNarrowRight} href={roleHref("/pages/nominations/new")}>
-              Sensitive species nomination
-            </Button>
-          )}
+          {/* The "Sensitive species nomination" quick action is hidden (the designer, 9 Dec 2026). Nominations are still reached from the rail, the Add menu and "Your requests". */}
         </div>
       </div>
 

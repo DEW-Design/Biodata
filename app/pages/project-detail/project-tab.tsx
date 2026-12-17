@@ -489,8 +489,8 @@ export function OnThisPage({ items, onBeforeGo }: { items: TocItem[]; /** Called
         // The weight never changes with the state (a heavier face is wider, so the label would reflow as the active link moved down the page): the state is the colour and the 2px bar. The focus ring is
         // drawn inside the link, because the column scrolls (`overflow-y-auto`) and clips an outline that sits outside it, and the links run flush to its edges.
         className={cx(
-          "-ml-px flex min-h-10 items-center border-l-2 outline-focus-ring transition-colors focus-visible:-outline-offset-2 focus-visible:outline-2",
-          "text-sm",
+          "-ml-px flex min-h-8 items-center border-l-2 py-1 outline-focus-ring transition-colors focus-visible:-outline-offset-2 focus-visible:outline-2",
+          "text-sm pointer-coarse:min-h-11",
           child ? "pl-6" : "pl-3",
           // One size (14px) for every link, so the type is a single step; what tells a section from the cards under it is the indent (12px against 24px) and one step of grey (gray-700 against gray-600). The section you are inside goes darker again.
           isActive
@@ -540,6 +540,8 @@ export function hasRestrictionToAdd(restrictions: { hasRestrictions: boolean; en
 export interface ProjectTabHandle {
   /** Opens "Add restriction", as the section's own button does. */
   addRestriction: () => void;
+  /** Opens the Overview chapter's editor (Project details and Data owner), as its own "Edit details" button does: the project's Edit, from the records panel (designer, 17 Dec 2026). */
+  editOverview: () => void;
 }
 
 export function ProjectTab({
@@ -630,7 +632,6 @@ export function ProjectTab({
     changeOpenSections(new Set([...openSections, key]));
     return true;
   };
-  useImperativeHandle(ref, () => ({ addRestriction: () => setEditing("add-restriction") }));
   // A person is there when something of them is written: a contact or manager the form left blank is not one.
   const written = (p: { firstName: string; lastName: string; email: string }) => `${p.firstName}${p.lastName}${p.email}`.trim() !== "";
   // A person's details are for the project's team and the admins (the designer, 1 Dec 2026): anyone else sees the data owner's organisation and no one in it, and no Project managers card
@@ -688,6 +689,7 @@ export function ProjectTab({
     setEditingSection(null);
     onEditingChange?.(false);
   };
+  useImperativeHandle(ref, () => ({ addRestriction: () => setEditing("add-restriction"), editOverview: () => startSection("overview") }));
   const overviewIds: ProjectCardId[] = ["details", "owner"];
   const collectionIds: ProjectCardId[] = ["extent", "collection"];
   const privacyIds: ProjectCardId[] = enabled.map((m) => m.key);
@@ -806,11 +808,14 @@ export function ProjectTab({
       <FoldedChapter
         {...chapter("privacy")}
         title={CHAPTER_TITLES[3]}
+        // With no restrictions and nothing being added, the line under the title is all there is, so there is nothing to open.
+        foldable={oc.hasRestrictions || editing === "add-restriction" || editingSection === "privacy"}
         action={
           addRestrictionButton || editChapterButton("privacy", CHAPTER_TITLES[3], privacyIds) ? (
             <>
-              {editChapterButton("privacy", CHAPTER_TITLES[3], privacyIds)}
+              {/* Add restriction first, then Edit details (the designer, 9 Dec 2026). */}
               {addRestrictionButton}
+              {editChapterButton("privacy", CHAPTER_TITLES[3], privacyIds)}
             </>
           ) : null
         }
